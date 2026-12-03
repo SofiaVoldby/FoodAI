@@ -208,6 +208,9 @@ Validate every response shape in the proxy (a hand-written guard or a Zod schema
 
 ## 1.8 Open questions for the team
 
+> **Decided (D2, [decisions.md](decisions.md)):** TheMealDB is the only recipe data source. Don't add other external recipe APIs for now.
+
+
 1. When do we buy the supporter key? (Recommended: before the production domain is shared.)
 2. Should pantry chips sync across devices? (MVP: no. `localStorage` only, no accounts.)
 3. How large should the synonym table be? Start with about 30 entries from common failed searches. Log anonymised "no results" terms in Netlify function logs to grow it.

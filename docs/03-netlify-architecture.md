@@ -245,6 +245,9 @@ Window size maximum is 180 s (from the edge-function example in the docs). *"Rat
 
 ## 3.9 Open questions / flags
 
+> **Decided (D4, [decisions.md](decisions.md)):** stay on the **Netlify Free plan** for now. Use the 2 rate-limit rules for `meals` and `auth-login`. Env var scopes aren't available, so secrets are visible to builds as well as functions: keep secret scanning on and never print env values at build time.
+
+
 1. **Plan choice:** the Free plan's 2 rate-limit rules and the missing env var scopes (scopes are Pro+) are tight for the Agent Console. Pro is worth considering before launch.
 2. **Cookies on `*.netlify.app`:** `netlify.app` is on the Public Suffix List. Host-only cookies work, but cookies can't be shared across subdomains. Use host-only cookies (no `Domain` attribute).
 3. **Deploy contexts:** decide whether Deploy Previews get the console at all. Recommended: console functions return `404` unless `context.deploy.context === "production"`. The `Context` object exposes the deploy context. The build-time `CONTEXT` variable is **not** in the list of variables available to functions at runtime.

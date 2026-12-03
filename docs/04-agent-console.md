@@ -23,7 +23,8 @@ The Agent Console is a password-protected page in the deployed app (`/console.ht
 | GitHub: commits / refs (Git database) | https://docs.github.com/en/rest/git/commits?apiVersion=2022-11-28 · https://docs.github.com/en/rest/git/refs?apiVersion=2022-11-28 |
 | GitHub: managing personal access tokens | https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens |
 | Netlify functions, background, streaming, Blobs, rate limits | see [03-netlify-architecture.md](03-netlify-architecture.md) |
-| Claude Code subagent file format | https://code.claude.com/docs/en/sub-agents (⚠️ not re-read in this research pass; verify field names) |
+| Claude Code subagents | https://code.claude.com/docs/en/sub-agents |
+| Claude Code skills | https://code.claude.com/docs/en/skills |
 
 ---
 
@@ -39,15 +40,15 @@ Claude Code subagents are Markdown files with YAML frontmatter. The body is the 
 ---
 name: recipe-matcher
 description: Expert in TheMealDB data and ingredient matching logic.
-model: sonnet            # sonnet | opus | haiku | inherit | full model ID
+model: sonnet            # sonnet | opus | haiku | fable | inherit | full model ID
 tools: Read, Grep, Glob
 personality: Precise, data-driven, cites TheMealDB fields.   # FoodAI-specific field
 ---
 You are the Recipe Matcher for the What Can I Cook? app...
 ```
 
-* `name`, `description`, `model` and `tools` are the Claude Code fields. ⚠️ Confirm the current field list and allowed `model` values against the Claude Code docs above before writing the agents.
-* **"Personality" is not a standard Claude Code field.** Proposal: add an optional `personality:` frontmatter field. Claude Code should ignore unknown keys (⚠️ verify). If it's missing, the console shows `description`.
+* Only `name` and `description` are required. Claude Code also reads optional fields such as `tools`, `model`, `effort`, `skills` (skills preloaded at startup) and `color` (verified against the subagents docs, 2026-12-03).
+* **"Personality" is not a standard Claude Code field.** Decided (D6): use a custom `personality:` frontmatter field. The subagents docs confirm Claude Code *"ignores a field it doesn't recognize without reporting an error"*. If it's missing, the console shows `description`.
 
 ### Build-time manifest (no file system reads at runtime)
 
@@ -67,6 +68,7 @@ From the models overview, current IDs on 2026-12-03:
 | Alias in agent file | API model ID |
 |---|---|
 | `opus` / `inherit` / missing | `claude-opus-5-5` |
+| `fable` | `claude-fable-5-2` |
 | `sonnet` | `claude-sonnet-5-5` |
 | `haiku` | `claude-haiku-5-5` |
 | A full ID (e.g. `claude-opus-5-5`) | Used as-is if it is in an allow-list of IDs |
@@ -181,7 +183,8 @@ Create the token at GitHub → Settings → Developer settings → Fine-grained 
 * **Expiration:** set one (e.g. 90 days) and add a calendar reminder. The docs say: *"Infinite lifetimes are allowed but may be blocked by a maximum lifetime policy."*
 * Store it only in Netlify env var `GITHUB_TOKEN` (production context, marked secret). The docs say: *"Treat your access tokens like passwords"* and *"Use environment variables to store your token securely."*
 * The docs also say: *"If you are using a personal access token for long-lived integrations, consider using a GitHub App."* A GitHub App is a later hardening step.
-* ⚠️ **Branch protection:** if `main` requires pull requests, direct commits fail. Then either commit to a branch and open a PR (needs *Pull requests: write*), or allow this token or user to bypass the rule. Decide before implementing.
+* **Decided (D3, D5, [decisions.md](decisions.md)):** Approve commits **straight to `main`** using a **fine-grained PAT**. `main` must not require pull requests for this token.
+* ~~⚠️ **Branch protection:**~~ (resolved by D3) if `main` requires pull requests, direct commits fail. Then either commit to a branch and open a PR (needs *Pull requests: write*), or allow this token or user to bypass the rule. Decide before implementing.
 
 ### 4.5.3 Committing an approved proposal
 

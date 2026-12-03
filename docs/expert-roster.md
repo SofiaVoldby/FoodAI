@@ -2,7 +2,15 @@
 
 **Decision this roster is built on:** the app is a PWA on Netlify. It has a static front end and Netlify Functions for the Claude and GitHub calls, and **no other servers**. It uses the TheMealDB API to let users discover, search and explore recipes, ingredients and cooking instructions. See [README.md](README.md) and docs 01–05 for the research behind it.
 
-These are the experts (agents) needed to **design, build, test and deploy** the app and to **run its Agent Console**. Each one will become a file in `.claude/agents/<name>.md`, so the Agent Console can list it (see [04-agent-console.md](04-agent-console.md) §4.2).
+These are the experts (agents) needed to **design, build, test and deploy** the app and to **run its Agent Console**.
+
+**Implemented** (2026-12-03):
+- Each agent is a project subagent in `.claude/agents/<name>.md`, with a `personality:` field (D6) so the Agent Console can list it ([04-agent-console.md](04-agent-console.md) §4.2).
+- Each skill in §2 is a project skill in `.claude/skills/<skill-name>/SKILL.md`.
+- Each agent preloads every skill marked ● or ○ for it in the matrix through its `skills:` field.
+- How the team operates is in the root `CLAUDE.md`.
+
+Skill IDs: planning-coordination, agent-design, system-architecture, typescript-javascript, netlify-functions, netlify-platform-deploys, env-vars-and-secrets, netlify-blobs, themealdb-api, recipe-matching, http-caching, pwa-manifest-install, service-workers-offline, frontend-engineering, claude-api, github-commits, auth-sessions, application-security, rate-limiting-cost-control, diff-review-ux, apple-hig-interaction, liquid-glass-visual-design, accessibility-wcag, testing-automation, technical-documentation (same order as the matrix rows).
 
 ---
 
