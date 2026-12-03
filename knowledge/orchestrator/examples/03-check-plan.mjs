@@ -1,0 +1,72 @@
+// Worked example 3: machine-check an orchestrator plan against the team rules (CLAUDE.md).
+// - dependencies exist and form a DAG; waves = longest-path layers (tasks in one wave can run in parallel)
+// - every code task has a review by the right pair; tests are reviewed by the feature owner
+// - the QA gate depends (transitively) on every code task and nothing depends on it
+// - no task commits, pushes or deploys (agents propose, humans approve)
+// Run: node 03-check-plan.mjs [plan.json]
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+const AGENTS = new Set(['orchestrator', 'meta-agent', 'software-architect', 'mealdb-api-expert', 'frontend-engineer', 'pwa-mobile-expert',
+  'agent-console-engineer', 'netlify-engineer', 'security-expert', 'ui-designer-apple-liquid-glass', 'ux-designer-apple-hig', 'qa-engineer']);
+const REVIEWERS = {                     // CLAUDE.md review pairs
+  frontend: ['ux-designer-apple-hig', 'ui-designer-apple-liquid-glass'],
+  functions: ['security-expert'], netlify: ['security-expert'],
+  agents: ['orchestrator'],
+  matching: ['security-expert', 'qa-engineer'],   // pure logic: security only if it touches a function; QA otherwise
+};
+const FORBIDDEN = /\b(git (commit|push)|deploy to production|netlify deploy --prod)\b/i;
+
+export function checkPlan(plan) {
+  const errors = [];
+  const byId = new Map(plan.tasks.map((t) => [t.id, t]));
+  for (const t of plan.tasks) {
+    if (!AGENTS.has(t.agent)) errors.push(`${t.id}: unknown agent ${t.agent}`);
+    for (const d of t.deps) if (!byId.has(d)) errors.push(`${t.id}: unknown dependency ${d}`);
+    if (FORBIDDEN.test(JSON.stringify(t))) errors.push(`${t.id}: agents never commit, push or deploy`);
+  }
+  // Waves via longest path; detects cycles.
+  const wave = new Map(), visiting = new Set();
+  const depth = (id) => {
+    if (wave.has(id)) return wave.get(id);
+    if (visiting.has(id)) throw new Error(`cycle at ${id}`);
+    visiting.add(id);
+    const d = Math.max(-1, ...byId.get(id).deps.filter((x) => byId.has(x)).map(depth)) + 1;
+    visiting.delete(id); wave.set(id, d); return d;
+  };
+  try { plan.tasks.forEach((t) => depth(t.id)); } catch (e) { errors.push(e.message); return { errors, waves: [] }; }
+
+  for (const t of plan.tasks.filter((x) => x.kind === 'code')) {
+    const reviews = plan.tasks.filter((r) => r.kind === 'review' && r.reviews === t.id);
+    const allowed = REVIEWERS[t.area] ?? [];
+    if (!reviews.some((r) => allowed.includes(r.agent))) errors.push(`${t.id}: needs a review by ${allowed.join(' or ') || '?'}`);
+    if (reviews.some((r) => r.agent === t.agent)) errors.push(`${t.id}: an agent can't review its own work`);
+  }
+  const gates = plan.tasks.filter((t) => t.kind === 'qa-gate');
+  if (gates.length !== 1) errors.push('exactly one QA gate required');
+  else {
+    const gate = gates[0];
+    const reach = new Set();
+    const walk = (id) => byId.get(id).deps.forEach((d) => { if (!reach.has(d)) { reach.add(d); walk(d); } });
+    walk(gate.id);
+    for (const t of plan.tasks) if (t.kind === 'code' && !reach.has(t.id)) errors.push(`QA gate doesn't cover ${t.id}`);
+    if (plan.tasks.some((t) => t.deps.includes(gate.id))) errors.push('nothing may run after the QA gate');
+  }
+  const waves = [];
+  for (const [id, d] of wave) (waves[d] ??= []).push(id);
+  return { errors, waves };
+}
+
+const plan = JSON.parse(await readFile(process.argv[2] ?? new URL('./03-plan.json', import.meta.url), 'utf8'));
+const { errors, waves } = checkPlan(plan);
+assert.deepEqual(errors, []);
+waves.forEach((ids, i) => console.log(`wave ${i}: ${ids.join(', ')}${ids.length > 1 ? '  (parallel)' : ''}`));
+
+const bad = structuredClone(plan);
+bad.tasks = bad.tasks.filter((t) => !['T6', 'T7'].includes(t.id));
+bad.tasks.find((t) => t.id === 'T9').deps = ['T8'];
+bad.tasks.push({ id: 'T10', agent: 'netlify-engineer', kind: 'ops', note: 'git push to main', deps: ['T9'] });
+bad.tasks.find((t) => t.id === 'T1').deps = ['T9'];
+assert.ok(checkPlan(bad).errors.some((e) => e.startsWith('cycle')));
+bad.tasks.find((t) => t.id === 'T1').deps = [];
+console.log('OK plan passes; a broken plan is caught:\n  - ' + checkPlan(bad).errors.join('\n  - '));

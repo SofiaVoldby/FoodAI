@@ -1,0 +1,34 @@
+/* Worked example: Liquid Glass-inspired toolbar for the controls layer only (HIG: not for content). */
+.glass-bar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; gap: .5rem; align-items: center;
+  min-height: 44px; padding: .5rem 1rem;
+  color: var(--glass-label);
+  background: var(--surface);                 /* safe default: opaque */
+  border-bottom: 1px solid transparent;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass-bar {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+}
+/* Reduce Transparency (where supported) and Increase Contrast: go opaque, add a visible edge. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass-bar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .glass-bar { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: var(--label); }
+}
+/* Subtle sheen only when motion is welcome. */
+@media (prefers-reduced-motion: no-preference) {
+  .glass-bar .btn { transition: transform .15s ease, background-color .15s ease; }
+  .glass-bar .btn:active { transform: scale(.96); }
+}
+.glass-bar .btn {
+  min-width: 44px; min-height: 44px; border-radius: 22px; border: 0;
+  font: 600 var(--text-headline)/1.2 var(--font);
+  background: var(--tint); color: var(--on-tint);   /* colour reserved for the primary action */
+}
+.glass-bar .btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "meal-summary",
+  "type": "object",
+  "required": ["idMeal", "strMeal", "strMealThumb"],
+  "properties": {
+    "idMeal": { "type": "string", "pattern": "^\\d{1,8}$" },
+    "strMeal": { "type": "string", "minLength": 1 },
+    "strMealThumb": { "type": "string", "pattern": "^https://www\\.themealdb\\.com/images/media/meals/" }
+  }
+}

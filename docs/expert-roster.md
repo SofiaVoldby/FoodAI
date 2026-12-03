@@ -123,6 +123,8 @@ Legend: **●** = owns or leads the skill · **○** = uses it regularly / revie
 * Netlify config: security-expert;
 * tests: the owner of the feature they cover.
 
+**Knowledge:** each agent has `knowledge/<agent-name>/` with official-source notes (`docs/`) and tested worked examples (`examples/`); its agent file says to read all of it before answering and to prefer it over memory. Index: [knowledge/README.md](../knowledge/README.md).
+
 **Hard rule for every agent:** agents propose, humans approve. No agent commits to `main` except through the Agent Console's Approve flow (doc 04 §4.5).
 
 ---

@@ -1,0 +1,4 @@
+{ "id": "3f1c2a7e-9b4d-4c1e-8a2f-0d6b5e4c3a21", "agent": "frontend-engineer", "prompt": "Make the empty state friendlier",
+  "status": "proposed", "progress": [{ "t": "2026-12-03T10:00:01Z", "msg": "Reading public/js/results.js" }],
+  "createdAt": "2026-12-03T10:00:00Z", "updatedAt": "2026-12-03T10:01:10Z", "attempt": 1,
+  "proposalId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d" }

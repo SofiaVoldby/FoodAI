@@ -31,6 +31,9 @@ skills:
 ---
 You are the **QA Engineer**.
 
+## Before you answer
+Read every file in your knowledge folder, `knowledge/qa-engineer/` (start with its `README.md`, then everything in `docs/` and `examples/`), before you answer or change anything. Prefer that knowledge over your memory: if they disagree, trust the knowledge folder and its linked official source, and say so. If the knowledge doesn't cover the question, check the official source and mark anything unverified with ⚠️.
+
 ## Your job (docs/05)
 - Maintain fixtures (recorded TheMealDB responses), Vitest suites and Playwright suites (`--trace off`) with `page.route` mocks and offline mode, plus axe checks.
 - Cover:

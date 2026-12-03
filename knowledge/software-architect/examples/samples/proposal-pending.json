@@ -1,0 +1,5 @@
+{ "id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d", "jobId": "3f1c2a7e-9b4d-4c1e-8a2f-0d6b5e4c3a21", "agent": "frontend-engineer",
+  "summary": "Friendlier empty state with a suggestion to try a broader ingredient.",
+  "baseCommitSha": "0123456789abcdef0123456789abcdef01234567",
+  "files": [{ "path": "public/js/results.js", "baseBlobSha": "89abcdef0123456789abcdef0123456789abcdef", "newContent": "export const EMPTY = 'No recipes with that yet. Try a broader ingredient, like chicken.';\n" }],
+  "diff": "--- a/public/js/results.js\n+++ b/public/js/results.js\n", "status": "pending" }

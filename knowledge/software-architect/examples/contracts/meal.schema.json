@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "meal",
+  "type": "object",
+  "required": ["idMeal", "strMeal", "strMealThumb", "strInstructions", "strIngredient1", "strMeasure1"],
+  "properties": {
+    "idMeal": { "type": "string", "pattern": "^\\d{1,8}$" },
+    "strMeal": { "type": "string", "minLength": 1 },
+    "strCategory": { "type": ["string", "null"] },
+    "strArea": { "type": ["string", "null"] },
+    "strInstructions": { "type": "string", "minLength": 1 },
+    "strMealThumb": { "type": "string", "pattern": "^https://" },
+    "strIngredient1": { "type": "string", "minLength": 1 },
+    "strMeasure1": { "type": ["string", "null"] }
+  },
+  "patternProperties": {
+    "^strIngredient([1-9]|1\\d|20)$": { "type": ["string", "null"] },
+    "^strMeasure([1-9]|1\\d|20)$": { "type": ["string", "null"] }
+  }
+}

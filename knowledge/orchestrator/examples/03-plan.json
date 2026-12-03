@@ -1,0 +1,14 @@
+{
+  "goal": "Pantry chips with have/missing badges",
+  "tasks": [
+    { "id": "T1", "agent": "software-architect", "kind": "contract", "deps": [] },
+    { "id": "T2", "agent": "mealdb-api-expert", "kind": "code", "area": "matching", "deps": ["T1"] },
+    { "id": "T3", "agent": "ux-designer-apple-hig", "kind": "design", "deps": ["T1"] },
+    { "id": "T4", "agent": "ui-designer-apple-liquid-glass", "kind": "design", "deps": ["T1"] },
+    { "id": "T5", "agent": "frontend-engineer", "kind": "code", "area": "frontend", "deps": ["T2", "T3", "T4"] },
+    { "id": "T6", "agent": "ux-designer-apple-hig", "kind": "review", "reviews": "T5", "deps": ["T5"] },
+    { "id": "T7", "agent": "ui-designer-apple-liquid-glass", "kind": "review", "reviews": "T5", "deps": ["T5"] },
+    { "id": "T8", "agent": "qa-engineer", "kind": "review", "reviews": "T2", "deps": ["T2"] },
+    { "id": "T9", "agent": "qa-engineer", "kind": "qa-gate", "deps": ["T6", "T7", "T8"] }
+  ]
+}

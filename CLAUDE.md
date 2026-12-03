@@ -15,7 +15,7 @@ Research and plans live in `docs/`. Start with `docs/README.md`.
 
 ## The team
 
-The project is built by 12 expert subagents in `.claude/agents/`. Each agent preloads its skills from `.claude/skills/` through its `skills:` field. The full roster and skills matrix is in `docs/expert-roster.md`.
+The project is built by 12 expert subagents in `.claude/agents/`. Each agent preloads its skills from `.claude/skills/` through its `skills:` field, and reads its own knowledge folder, `knowledge/<agent-name>/` (official-doc notes in `docs/`, tested worked examples in `examples/`), before it answers. The full roster and skills matrix is in `docs/expert-roster.md`.
 
 | Agent | Role |
 |---|---|
@@ -59,8 +59,9 @@ The project is built by 12 expert subagents in `.claude/agents/`. Each agent pre
   - `**/.env*`, `public/sw.js`.
 
   Changes to them go through normal Git with human review.
+- **Before you answer, read your knowledge folder.** Every agent reads all of `knowledge/<agent-name>/` first and prefers it over memory.
 - **Cite official sources** for external facts, and mark unknowns with ⚠️.
-- **Keep the team in sync.** When agents or skills change, update `docs/expert-roster.md`, the agents' `skills:` lists and this file together. That's meta-agent's job.
+- **Keep the team in sync.** When agents or skills change, update `docs/expert-roster.md`, the agents' `skills:` lists, their `knowledge/` folders and this file together. That's meta-agent's job.
 
 ## Repository map
 
@@ -69,6 +70,7 @@ CLAUDE.md                 this file
 docs/                     research (01–05), decisions.md, expert-roster.md
 .claude/agents/           12 subagents (frontmatter + system prompt)
 .claude/skills/<name>/    25 skills (SKILL.md), preloaded via each agent's skills: field
+knowledge/<agent-name>/   per-agent docs/ (official-source notes) + examples/ (run: bash knowledge/run-examples.sh)
 public/                   static PWA (to be built)
 netlify/functions/        Netlify Functions (to be built)
 ```

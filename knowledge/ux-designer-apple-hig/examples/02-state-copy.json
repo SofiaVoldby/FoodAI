@@ -1,0 +1,20 @@
+{
+  "source": "HIG Alerts (copy rules), HIG Loading, docs/01 §1.7 error table. Each state: where it shows, the message, the action.",
+  "states": [
+    { "id": "search.loading", "surface": "status", "message": "Searching…", "action": null },
+    { "id": "search.results", "surface": "status", "message": "{n} recipes found", "action": null },
+    { "id": "search.empty", "surface": "inline", "title": "No recipes with {term}", "message": "Try a broader ingredient like chicken or rice, or browse a category.", "action": "Browse Categories" },
+    { "id": "search.upstream_error", "surface": "inline", "title": "Recipes can't load right now", "message": "TheMealDB isn't responding. Your pantry and saved recipes are still here.", "action": "Try Again" },
+    { "id": "search.timeout", "surface": "inline", "title": "This is taking too long", "message": "TheMealDB is slow to respond.", "action": "Try Again" },
+    { "id": "search.rate_limited", "surface": "inline", "title": "Too many searches", "message": "Wait a minute, then search again.", "action": "Try Again" },
+    { "id": "offline.banner", "surface": "label", "message": "You're offline. Showing saved recipes.", "action": "Show Saved" },
+    { "id": "offline.new_search", "surface": "inline", "title": "You're offline", "message": "New searches need a connection. Saved recipes still work.", "action": "Show Saved" },
+    { "id": "recipe.no_instructions", "surface": "inline", "title": "Instructions not available", "message": "Open the original recipe for the method.", "action": "Open Original" },
+    { "id": "recipe.saved", "surface": "status", "message": "Saved for offline", "action": "Undo" },
+    { "id": "update.available", "surface": "status", "message": "A new version is available.", "action": "Reload" },
+    { "id": "console.login_failed", "surface": "inline", "title": "That password didn't work", "message": "Check it and try again.", "action": null },
+    { "id": "console.approve_confirm", "surface": "dialog", "title": "Commit {n} files to main?", "message": "Netlify will deploy this change.", "action": "Commit", "cancel": "Cancel", "default_button": null },
+    { "id": "console.stale", "surface": "inline", "title": "This proposal is out of date", "message": "Someone changed these files after the agent read them.", "action": "Ask Agent to Revise" },
+    { "id": "console.agent_declined", "surface": "inline", "title": "The agent declined this request", "message": "Rephrase the request or choose another agent.", "action": null }
+  ]
+}

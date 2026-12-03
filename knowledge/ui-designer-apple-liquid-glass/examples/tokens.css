@@ -1,0 +1,45 @@
+/* Worked example: FoodAI design tokens (Sable). Values are checked by 01-contrast-check.mjs. */
+:root {
+  color-scheme: light dark;
+  /* Type: iOS text styles mapped to rem (16px root) */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-large-title: 2.125rem; /* 34 */
+  --text-title1: 1.75rem;       /* 28 */
+  --text-title2: 1.375rem;      /* 22 */
+  --text-headline: 1.0625rem;   /* 17 semibold */
+  --text-body: 1.0625rem;       /* 17 */
+  --text-subhead: 0.9375rem;    /* 15 */
+  --text-footnote: 0.8125rem;   /* 13 */
+  --weight-regular: 400; --weight-semibold: 600; --weight-bold: 700;
+
+  /* Light */
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --label: #1c1c1e;
+  --label-secondary: #545458;
+  --tint: #1f6f43;            /* primary action, theme_color */
+  --on-tint: #ffffff;
+  --have: #1f6f43;
+  --missing: #b3261e;
+  --separator: #8e8e93;       /* input borders, chip outlines: 3:1 non-text */
+  --focus: #0a58ca;
+  --glass: rgb(255 255 255 / 0.78);
+  --glass-label: #1c1c1e;
+  --dim: rgb(0 0 0 / 0.35);   /* HIG: ~35% dimming under clear glass on bright photos */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --label: #f2f2f7;
+    --label-secondary: #aeaeb2;
+    --tint: #4cc38a;
+    --on-tint: #00210f;
+    --have: #4cc38a;
+    --missing: #ff8a80;
+    --separator: #8e8e93;
+    --focus: #6ea8fe;
+    --glass: rgb(28 28 30 / 0.80);
+    --glass-label: #f2f2f7;
+  }
+}
