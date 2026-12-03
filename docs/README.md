@@ -12,6 +12,8 @@ These docs are the shared context for the expert agents we build next. Each file
 | 4 | Agent Console: agent listing, Claude chat, change proposals and diffs, approval → GitHub commit → redeploy, security, long jobs | [04-agent-console.md](04-agent-console.md) |
 | 5 | Testing and accessibility: search, failure, install, offline and console tests; keyboard, screen reader, contrast, live regions | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) |
 
+**Team:** [expert-roster.md](expert-roster.md) lists the 12 expert agents that will design, build, test and deploy the app and run its Agent Console, and shows which skills they share.
+
 ## Key decisions at a glance
 
 1. **All TheMealDB calls go through a Netlify Function** (`/api/meals/*`). The API key is part of the URL path, the free key `1` is for development and educational use only, and a public launch needs the £10 supporter key. Doc 01, doc 03.

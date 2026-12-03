@@ -1,0 +1,134 @@
+# Expert roster: What Can I Cook?
+
+**Decision this roster is built on:** the app is a PWA on Netlify. It has a static front end and Netlify Functions for the Claude and GitHub calls, and **no other servers**. It uses the TheMealDB API to let users discover, search and explore recipes, ingredients and cooking instructions. See [README.md](README.md) and docs 01–05 for the research behind it.
+
+These are the experts (agents) needed to **design, build, test and deploy** the app and to **run its Agent Console**. Each one will become a file in `.claude/agents/<name>.md`, so the Agent Console can list it (see [04-agent-console.md](04-agent-console.md) §4.2).
+
+---
+
+## 1. Roster
+
+### Required roles
+
+| # | Agent (`name`) | Persona | One-line job description |
+|---|---|---|---|
+| 1 | `orchestrator` | — | Runs the team: splits goals into tasks, assigns them to the right expert, tracks progress, settles conflicts, and makes sure every change passes review and QA before a human approves it. |
+| 2 | `meta-agent` | — | Builds and improves the agents themselves: writes and revises `.claude/agents/*.md` (frontmatter, system prompts, tools), keeps the roster and skills matrix current, and tunes agents based on how they perform. |
+| 3 | `software-architect` | — | Owns the overall design: static site + Netlify Functions + Blobs, module boundaries, data contracts and decision records, and keeps the code aligned with docs 01–05. |
+| 4 | `mealdb-api-expert` | — | Owns everything TheMealDB: the allow-listed `/api/meals/*` proxy, response validation, the free/premium tier switch, caching, and our ingredient normalisation and have/missing matching logic. |
+| 5 | `pwa-mobile-expert` | — | Makes the app installable and reliable offline on iPhone and Android: manifest, icons, service worker caching, install prompts and help, and real-device behaviour. |
+| 6 | `security-expert` | — | Threat-models and reviews everything: the password gate and sessions, CSRF, CSP, the path allow-list, secret handling, prompt injection, rate limits and the fine-grained GitHub token. |
+| 7 | `agent-console-engineer` | — | Builds the Agent Console back end and UI wiring: Claude API chat streaming, the background proposal jobs, server-computed diffs, and approve → GitHub commit from Netlify Functions. |
+| 8 | `ui-designer-apple-liquid-glass` | **Sable** | Designs the visual layer in an Apple-inspired "Liquid Glass" style: translucent materials, typography, colour, icons and motion, while keeping WCAG contrast. |
+| 9 | `ux-designer-apple-hig` | **Wren** | Designs flows and interactions following Apple's Human Interface Guidelines: ingredient search, results, recipe detail, empty, error and offline states, install help, and the console's review-and-approve flow. |
+| 10 | `qa-engineer` | — | Plans and runs testing: Vitest unit and function tests, Playwright E2E, offline and install checks, axe accessibility scans, Agent Console authorization, approval and path-restriction tests, and the CI gates. |
+| 11 | `netlify-engineer` | — | Owns the Netlify platform: `netlify.toml`, function config and time limits, environment variables and secrets per deploy context, Blobs stores, rate-limit rules, deploys and rollbacks. |
+
+### Added role (only one; see §4 for roles considered and rejected)
+
+| # | Agent (`name`) | Persona | One-line job description | Why it's needed |
+|---|---|---|---|---|
+| 12 | `frontend-engineer` | — | Builds the actual web front end (HTML, CSS, vanilla JS/TypeScript modules): search with autocomplete, pantry chips, results grid, recipe page, category browse, and the console screens, turning Sable's and Wren's designs into accessible, fast code. | The required roles design the UI (Sable, Wren), make it installable (PWA expert) and supply its data (API expert), but **nobody else owns writing the screens**. The app is mostly front end, so this is the biggest body of work. |
+
+---
+
+## 2. Skills and who shares them
+
+Legend: **●** = owns or leads the skill · **○** = uses it regularly / reviews
+
+| Skill | What it covers in this project | orchestrator | meta-agent | software-architect | mealdb-api-expert | pwa-mobile-expert | security-expert | agent-console-engineer | ui-designer (Sable) | ux-designer (Wren) | qa-engineer | netlify-engineer | frontend-engineer |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Planning & coordination** | Task breakdown, handoffs, status, definition of done | ● | ○ | ○ | | | | | | | ○ | | |
+| **Agent design & prompt engineering** | Subagent files, system prompts, tool lists, model choice, evaluating agent output | ○ | ● | | | | ○ | ○ | | | | | |
+| **System architecture & decision records** | Component boundaries, data contracts, ADRs, keeping docs/ current | ○ | | ● | ○ | ○ | ○ | ○ | | | | ○ | ○ |
+| **TypeScript / JavaScript** | Shared language for functions and front end | | | ○ | ● | ○ | ○ | ● | | | ○ | ○ | ● |
+| **Netlify Functions** | Handlers, `config.path`, streaming (60 s), background (15 min), 256 KB / 20 MB limits, idempotent retries | | | ○ | ○ | | ○ | ● | | | ○ | ● | |
+| **Netlify platform & deploys** | `netlify.toml`, headers, deploy contexts, Deploy Previews, rollbacks, continuous deployment from `main` | ○ | | ○ | | ○ | ○ | ○ | | | ○ | ● | |
+| **Environment variables & secrets** | Env var scopes, Secrets Controller, per-context values, never in repo or client | | | ○ | ○ | | ● | ○ | | | ○ | ● | |
+| **Netlify Blobs** | Stores, server-generated keys, strong consistency, ETag compare-and-swap (`onlyIfMatch`/`onlyIfNew`) | | | ○ | | | ○ | ● | | | ○ | ● | |
+| **TheMealDB API** | Endpoints, field shapes, `{"meals":null}`, legacy string responses, tier and key rules, attribution | | | ○ | ● | | | | | ○ | ○ | | ○ |
+| **Recipe matching logic** | Ingredient normalisation, synonyms, have/missing scoring, ranking | | | ○ | ● | | | | | ○ | ○ | | ○ |
+| **HTTP caching** | `Cache-Control` from the proxy, lookup/list cache times, limited concurrency | | | ○ | ● | ○ | | | | | | ○ | ○ |
+| **PWA: manifest, icons & install** | Required members, 192/512 + maskable icons, iOS Share-sheet help, `beforeinstallprompt` | | | | | ● | | | ○ | ○ | ○ | ○ | ○ |
+| **Service workers & offline** | Precache shell, stale-while-revalidate / network-first, cache versioning, never caching `/api/agent*` | | | ○ | ○ | ● | ○ | | | ○ | ○ | | ○ |
+| **Front-end engineering** | Semantic HTML, CSS, components, combobox autocomplete, state in `localStorage`, performance | | | ○ | | ○ | | ○ | ○ | ○ | ○ | | ● |
+| **Claude API (Messages, streaming, tool use)** | `@anthropic-ai/sdk`, model IDs, adaptive thinking/effort, `stop_reason` handling, `auto` tool choice + `strict` tools | | ○ | ○ | | | ○ | ● | | | ○ | | |
+| **GitHub REST API & commits** | Fine-grained PAT scoped to one repo, Contents API, Git trees/commits/refs, `409` conflicts, stale proposals | | | ○ | | | ○ | ● | | | ○ | ○ | |
+| **Authentication & sessions** | scrypt password check, HMAC-signed `__Host-` cookie, `requireSession()` on every console function, logout | | | ○ | | | ● | ● | | | ○ | | |
+| **Application security** | Threat modelling, CSRF/Origin checks, CSP, input validation, path allow-list, prompt-injection defence | ○ | ○ | ○ | ○ | ○ | ● | ● | | | ○ | ○ | ○ |
+| **Rate limiting & cost control** | Netlify `rateLimit` (2 rules on Free), Blobs counters and daily caps, Claude/GitHub 429 handling | | | ○ | ○ | | ● | ○ | | | ○ | ● | |
+| **Diff generation & review UX** | Server-computed unified diffs, accessible diff table, Approve/Reject/Revise flow | | | | | | ○ | ● | ○ | ● | ○ | | ● |
+| **Apple HIG & interaction design** | Flows, navigation, touch targets, empty/error/offline states, install help | | | | | ○ | | | ○ | ● | ○ | | ○ |
+| **Visual design (Liquid Glass style)** | Materials, translucency, type scale, colour tokens, iconography, motion with reduced-motion support | | | | | ○ | | | ● | ○ | | | ○ |
+| **Accessibility (WCAG 2.2 AA)** | Keyboard, focus, labels, contrast 4.5:1 / 3:1, live regions, VoiceOver/TalkBack | ○ | | ○ | | ○ | | ○ | ● | ● | ● | | ● |
+| **Testing & test automation** | Vitest, Playwright (`--trace off`), fixtures, mocks, axe, real-device matrix, CI gates | ○ | ○ | ○ | ○ | ○ | ○ | ○ | | | ● | ○ | ○ |
+| **Technical documentation** | Keeping `docs/`, ADRs and agent files accurate, citing official sources, flagging gaps | ○ | ● | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+
+### Skill → agents (quick lookup)
+
+| Skill | Shared by |
+|---|---|
+| Planning & coordination | orchestrator (lead), meta-agent, software-architect, qa-engineer |
+| Agent design & prompt engineering | meta-agent (lead), orchestrator, security-expert, agent-console-engineer |
+| System architecture | software-architect (lead), orchestrator, mealdb-api-expert, pwa-mobile-expert, security-expert, agent-console-engineer, netlify-engineer, frontend-engineer |
+| TypeScript / JavaScript | mealdb-api-expert, agent-console-engineer, frontend-engineer (leads), software-architect, pwa-mobile-expert, security-expert, qa-engineer, netlify-engineer |
+| Netlify Functions | agent-console-engineer, netlify-engineer (leads), software-architect, mealdb-api-expert, security-expert, qa-engineer |
+| Netlify platform & deploys | netlify-engineer (lead), orchestrator, software-architect, pwa-mobile-expert, security-expert, agent-console-engineer, qa-engineer |
+| Environment variables & secrets | security-expert, netlify-engineer (leads), software-architect, mealdb-api-expert, agent-console-engineer, qa-engineer |
+| Netlify Blobs | agent-console-engineer, netlify-engineer (leads), software-architect, security-expert, qa-engineer |
+| TheMealDB API | mealdb-api-expert (lead), software-architect, ux-designer-apple-hig, qa-engineer, frontend-engineer |
+| Recipe matching logic | mealdb-api-expert (lead), software-architect, ux-designer-apple-hig, qa-engineer, frontend-engineer |
+| HTTP caching | mealdb-api-expert (lead), software-architect, pwa-mobile-expert, netlify-engineer, frontend-engineer |
+| PWA: manifest, icons & install | pwa-mobile-expert (lead), ui-designer-apple-liquid-glass, ux-designer-apple-hig, qa-engineer, netlify-engineer, frontend-engineer |
+| Service workers & offline | pwa-mobile-expert (lead), software-architect, mealdb-api-expert, security-expert, ux-designer-apple-hig, qa-engineer, frontend-engineer |
+| Front-end engineering | frontend-engineer (lead), software-architect, pwa-mobile-expert, agent-console-engineer, ui-designer-apple-liquid-glass, ux-designer-apple-hig, qa-engineer |
+| Claude API | agent-console-engineer (lead), meta-agent, software-architect, security-expert, qa-engineer |
+| GitHub REST API & commits | agent-console-engineer (lead), software-architect, security-expert, qa-engineer, netlify-engineer |
+| Authentication & sessions | security-expert, agent-console-engineer (leads), software-architect, qa-engineer |
+| Application security | security-expert, agent-console-engineer (leads), everyone else reviews |
+| Rate limiting & cost control | security-expert, netlify-engineer (leads), software-architect, mealdb-api-expert, agent-console-engineer, qa-engineer |
+| Diff generation & review UX | agent-console-engineer, ux-designer-apple-hig, frontend-engineer (leads), security-expert, ui-designer-apple-liquid-glass, qa-engineer |
+| Apple HIG & interaction design | ux-designer-apple-hig (lead), pwa-mobile-expert, ui-designer-apple-liquid-glass, qa-engineer, frontend-engineer |
+| Visual design (Liquid Glass style) | ui-designer-apple-liquid-glass (lead), pwa-mobile-expert, ux-designer-apple-hig, frontend-engineer |
+| Accessibility (WCAG 2.2 AA) | ui-designer-apple-liquid-glass, ux-designer-apple-hig, qa-engineer, frontend-engineer (leads), orchestrator, software-architect, pwa-mobile-expert, agent-console-engineer |
+| Testing & test automation | qa-engineer (lead), all others contribute tests for their own area |
+| Technical documentation | meta-agent, software-architect (leads), all others keep their own section current |
+
+---
+
+## 3. How the team works together
+
+| Phase | Lead | Main contributors | Gate before the next phase |
+|---|---|---|---|
+| Design | software-architect | ux-designer-apple-hig (Wren), ui-designer-apple-liquid-glass (Sable), mealdb-api-expert, security-expert | Architecture + flows + visual tokens reviewed by orchestrator |
+| Build: recipes app | frontend-engineer | mealdb-api-expert, pwa-mobile-expert, netlify-engineer | Unit + E2E + axe green (qa-engineer) |
+| Build: Agent Console | agent-console-engineer | security-expert, netlify-engineer, frontend-engineer, ux-designer-apple-hig | Security review sign-off + auth/approval/path tests green |
+| Test | qa-engineer | everyone (fixes) | CI gates in doc 05 §5.8 + device matrix |
+| Deploy | netlify-engineer | security-expert (secrets per context), qa-engineer (smoke) | Production env vars set; Deploy Preview verified |
+| Run & improve | orchestrator | meta-agent (tunes agents), security-expert (reviews proposals) | Human Approve on every console commit |
+
+**Review pairs** (every change gets a second expert):
+
+* front-end code: Wren or Sable;
+* functions: security-expert;
+* agent files: orchestrator;
+* Netlify config: security-expert;
+* tests: the owner of the feature they cover.
+
+**Hard rule for every agent:** agents propose, humans approve. No agent commits to `main` except through the Agent Console's Approve flow (doc 04 §4.5).
+
+---
+
+## 4. Roles considered and not added
+
+| Role | Why not a separate agent |
+|---|---|
+| Accessibility specialist | Shared as a lead skill by Sable, Wren, qa-engineer and frontend-engineer; WCAG targets and tests are already in doc 05 |
+| DevOps / CI engineer | No servers to run. Netlify builds and deploys from `main`; CI gates belong to qa-engineer, platform config to netlify-engineer |
+| Backend / database engineer | No database or servers beyond Netlify Functions + Blobs, which netlify-engineer and agent-console-engineer cover |
+| Prompt engineer | Covered by meta-agent (agent prompts) and agent-console-engineer (Claude API usage) |
+| Technical writer | Docs are owned by software-architect and meta-agent; each agent keeps its own section current |
+| Product manager | The project lead (you) sets priorities; orchestrator turns them into tasks |
+| Data / ML engineer | Matching is deterministic string logic on TheMealDB data; no model training |
+| Native iOS/Android (Capacitor) engineer | Only needed for app-store distribution, which is out of scope (doc 02 §2.5); pwa-mobile-expert would flag it if that changes |
+| Content / food editor | Recipe content comes from TheMealDB and must not be altered (AGENTS.md); attribution is handled by mealdb-api-expert |
