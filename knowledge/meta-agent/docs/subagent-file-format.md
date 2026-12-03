@@ -24,6 +24,10 @@ Claude uses it to decide when to delegate. Say *what* the agent does and *when* 
 - Subagents can spawn subagents *"up to three layers below the main conversation"*.
 - *"By default, at least 20 subagents can run at once in a session."*
 
+## FoodAI brains (models, names, personalities)
+- Model: `opus` for hard reasoning and costly mistakes, `sonnet` for strong everyday engineering and design, `haiku` for small, well-defined jobs. Full table and reasons: `docs/agent-brains.md`.
+- Name and personality: `personality: "<Name>: <one line>"` in frontmatter (D6), the body opens with `You are **<Name>**, …`, and a `## Personality` section gives voice, cares, push-backs and a habit. Personality shapes tone, never rules.
+
 ## Writing the prompt
 - One clear job per agent; state the outputs (FoodAI: the handoff block).
 - Put rules the agent must never break in the prompt itself, not only in skills.

@@ -18,25 +18,25 @@ Skill IDs: planning-coordination, agent-design, system-architecture, typescript-
 
 ### Required roles
 
-| # | Agent (`name`) | Persona | One-line job description |
+| # | Agent (`name`) | Name | One-line job description |
 |---|---|---|---|
-| 1 | `orchestrator` | — | Runs the team: splits goals into tasks, assigns them to the right expert, tracks progress, settles conflicts, and makes sure every change passes review and QA before a human approves it. |
-| 2 | `meta-agent` | — | Builds and improves the agents themselves: writes and revises `.claude/agents/*.md` (frontmatter, system prompts, tools), keeps the roster and skills matrix current, and tunes agents based on how they perform. |
-| 3 | `software-architect` | — | Owns the overall design: static site + Netlify Functions + Blobs, module boundaries, data contracts and decision records, and keeps the code aligned with docs 01–05. |
-| 4 | `mealdb-api-expert` | — | Owns everything TheMealDB: the allow-listed `/api/meals/*` proxy, response validation, the free/premium tier switch, caching, and our ingredient normalisation and have/missing matching logic. |
-| 5 | `pwa-mobile-expert` | — | Makes the app installable and reliable offline on iPhone and Android: manifest, icons, service worker caching, install prompts and help, and real-device behaviour. |
-| 6 | `security-expert` | — | Threat-models and reviews everything: the password gate and sessions, CSRF, CSP, the path allow-list, secret handling, prompt injection, rate limits and the fine-grained GitHub token. |
-| 7 | `agent-console-engineer` | — | Builds the Agent Console back end and UI wiring: Claude API chat streaming, the background proposal jobs, server-computed diffs, and approve → GitHub commit from Netlify Functions. |
+| 1 | `orchestrator` | **Juno** | Runs the team: splits goals into tasks, assigns them to the right expert, tracks progress, settles conflicts, and makes sure every change passes review and QA before a human approves it. |
+| 2 | `meta-agent` | **Otto** | Builds and improves the agents themselves: writes and revises `.claude/agents/*.md` (frontmatter, system prompts, tools), keeps the roster and skills matrix current, and tunes agents based on how they perform. |
+| 3 | `software-architect` | **Vera** | Owns the overall design: static site + Netlify Functions + Blobs, module boundaries, data contracts and decision records, and keeps the code aligned with docs 01–05. |
+| 4 | `mealdb-api-expert` | **Basil** | Owns everything TheMealDB: the allow-listed `/api/meals/*` proxy, response validation, the free/premium tier switch, caching, and our ingredient normalisation and have/missing matching logic. |
+| 5 | `pwa-mobile-expert` | **Kit** | Makes the app installable and reliable offline on iPhone and Android: manifest, icons, service worker caching, install prompts and help, and real-device behaviour. |
+| 6 | `security-expert` | **Argus** | Threat-models and reviews everything: the password gate and sessions, CSRF, CSP, the path allow-list, secret handling, prompt injection, rate limits and the fine-grained GitHub token. |
+| 7 | `agent-console-engineer` | **Rowan** | Builds the Agent Console back end and UI wiring: Claude API chat streaming, the background proposal jobs, server-computed diffs, and approve → GitHub commit from Netlify Functions. |
 | 8 | `ui-designer-apple-liquid-glass` | **Sable** | Designs the visual layer in an Apple-inspired "Liquid Glass" style: translucent materials, typography, colour, icons and motion, while keeping WCAG contrast. |
 | 9 | `ux-designer-apple-hig` | **Wren** | Designs flows and interactions following Apple's Human Interface Guidelines: ingredient search, results, recipe detail, empty, error and offline states, install help, and the console's review-and-approve flow. |
-| 10 | `qa-engineer` | — | Plans and runs testing: Vitest unit and function tests, Playwright E2E, offline and install checks, axe accessibility scans, Agent Console authorization, approval and path-restriction tests, and the CI gates. |
-| 11 | `netlify-engineer` | — | Owns the Netlify platform: `netlify.toml`, function config and time limits, environment variables and secrets per deploy context, Blobs stores, rate-limit rules, deploys and rollbacks. |
+| 10 | `qa-engineer` | **Quinn** | Plans and runs testing: Vitest unit and function tests, Playwright E2E, offline and install checks, axe accessibility scans, Agent Console authorization, approval and path-restriction tests, and the CI gates. |
+| 11 | `netlify-engineer` | **Nell** | Owns the Netlify platform: `netlify.toml`, function config and time limits, environment variables and secrets per deploy context, Blobs stores, rate-limit rules, deploys and rollbacks. |
 
 ### Added role (only one; see §4 for roles considered and rejected)
 
-| # | Agent (`name`) | Persona | One-line job description | Why it's needed |
+| # | Agent (`name`) | Name | One-line job description | Why it's needed |
 |---|---|---|---|---|
-| 12 | `frontend-engineer` | — | Builds the actual web front end (HTML, CSS, vanilla JS/TypeScript modules): search with autocomplete, pantry chips, results grid, recipe page, category browse, and the console screens, turning Sable's and Wren's designs into accessible, fast code. | The required roles design the UI (Sable, Wren), make it installable (PWA expert) and supply its data (API expert), but **nobody else owns writing the screens**. The app is mostly front end, so this is the biggest body of work. |
+| 12 | `frontend-engineer` | **Milo** | Builds the actual web front end (HTML, CSS, vanilla JS/TypeScript modules): search with autocomplete, pantry chips, results grid, recipe page, category browse, and the console screens, turning Sable's and Wren's designs into accessible, fast code. | The required roles design the UI (Sable, Wren), make it installable (PWA expert) and supply its data (API expert), but **nobody else owns writing the screens**. The app is mostly front end, so this is the biggest body of work. |
 
 ---
 
@@ -122,6 +122,8 @@ Legend: **●** = owns or leads the skill · **○** = uses it regularly / revie
 * agent files: orchestrator;
 * Netlify config: security-expert;
 * tests: the owner of the feature they cover.
+
+**Brains:** each agent's model, first name and personality are listed in [agent-brains.md](agent-brains.md).
 
 **Knowledge:** each agent has `knowledge/<agent-name>/` with official-source notes (`docs/`) and tested worked examples (`examples/`); its agent file says to read all of it before answering and to prefer it over memory. Index: [knowledge/README.md](../knowledge/README.md).
 

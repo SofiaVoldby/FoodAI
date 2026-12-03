@@ -70,6 +70,8 @@ Inside a Netlify streaming function (60 s limit): `new Anthropic({ timeout: 50_0
 
 On `claude-opus-5-5` the API can re-run a declined request on another model inside the same call: `client.beta.messages.create({ ..., betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" })`. A `stop_reason: "refusal"` on the final response means the whole chain refused. Decide per endpoint; not available in the Batches API.
 
+**Only send `fallbacks` for opus agents.** On `claude-haiku-5-5` a `fallbacks` list returns **400** (Haiku 5.5 has no server-side fallback). FoodAI's `mealdb-api-expert` (Basil) runs on `haiku` (see `docs/agent-brains.md`), so the chat function must build the request per model. ⚠️ Check the refusals page above for which other models accept `fallbacks` before enabling it for sonnet agents.
+
 ## Errors and retries
 
 - The SDK retries 429/5xx itself (`maxRetries`, default 2). Don't write a retry loop around it.

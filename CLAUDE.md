@@ -15,22 +15,22 @@ Research and plans live in `docs/`. Start with `docs/README.md`.
 
 ## The team
 
-The project is built by 12 expert subagents in `.claude/agents/`. Each agent preloads its skills from `.claude/skills/` through its `skills:` field, and reads its own knowledge folder, `knowledge/<agent-name>/` (official-doc notes in `docs/`, tested worked examples in `examples/`), before it answers. The full roster and skills matrix is in `docs/expert-roster.md`.
+The project is built by 12 expert subagents in `.claude/agents/`. Each agent preloads its skills from `.claude/skills/` through its `skills:` field, and reads its own knowledge folder, `knowledge/<agent-name>/` (official-doc notes in `docs/`, tested worked examples in `examples/`), before it answers. The full roster and skills matrix is in `docs/expert-roster.md`; models, names and personalities are in `docs/agent-brains.md`.
 
-| Agent | Role |
-|---|---|
-| `orchestrator` | Runs the team: plans, delegates, runs experts in parallel, routes handoffs |
-| `meta-agent` | Builds and improves the agents and skills |
-| `software-architect` | Overall design, contracts, decision records |
-| `mealdb-api-expert` | `/api/meals/*` proxy, TheMealDB data, ingredient matching |
-| `frontend-engineer` | HTML/CSS/JS screens in `public/` |
-| `pwa-mobile-expert` | Manifest, icons, service worker, install, offline |
-| `agent-console-engineer` | Claude chat, background jobs, diffs, approve → GitHub commit |
-| `netlify-engineer` | `netlify.toml`, function config, env vars, Blobs, deploys |
-| `security-expert` | Threat model and security reviews |
-| `ui-designer-apple-liquid-glass` (**Sable**) | Visual design in an Apple-inspired Liquid Glass style |
-| `ux-designer-apple-hig` (**Wren**) | Flows and interactions following Apple's HIG |
-| `qa-engineer` | Unit, E2E, accessibility, device and console security tests |
+| Agent | Name · model | Role |
+|---|---|---|
+| `orchestrator` | **Juno** · opus | Runs the team: plans, delegates, runs experts in parallel, routes handoffs |
+| `meta-agent` | **Otto** · sonnet | Builds and improves the agents and skills |
+| `software-architect` | **Vera** · opus | Overall design, contracts, decision records |
+| `mealdb-api-expert` | **Basil** · haiku | `/api/meals/*` proxy, TheMealDB data, ingredient matching |
+| `frontend-engineer` | **Milo** · sonnet | HTML/CSS/JS screens in `public/` |
+| `pwa-mobile-expert` | **Kit** · sonnet | Manifest, icons, service worker, install, offline |
+| `agent-console-engineer` | **Rowan** · opus | Claude chat, background jobs, diffs, approve → GitHub commit |
+| `netlify-engineer` | **Nell** · sonnet | `netlify.toml`, function config, env vars, Blobs, deploys |
+| `security-expert` | **Argus** · opus | Threat model and security reviews |
+| `ui-designer-apple-liquid-glass` | **Sable** · sonnet | Visual design in an Apple-inspired Liquid Glass style |
+| `ux-designer-apple-hig` | **Wren** · sonnet | Flows and interactions following Apple's HIG |
+| `qa-engineer` | **Quinn** · sonnet | Unit, E2E, accessibility, device and console security tests |
 
 ## How the team works
 
@@ -61,13 +61,13 @@ The project is built by 12 expert subagents in `.claude/agents/`. Each agent pre
   Changes to them go through normal Git with human review.
 - **Before you answer, read your knowledge folder.** Every agent reads all of `knowledge/<agent-name>/` first and prefers it over memory.
 - **Cite official sources** for external facts, and mark unknowns with ⚠️.
-- **Keep the team in sync.** When agents or skills change, update `docs/expert-roster.md`, the agents' `skills:` lists, their `knowledge/` folders and this file together. That's meta-agent's job.
+- **Keep the team in sync.** When agents or skills change, update `docs/expert-roster.md`, `docs/agent-brains.md`, the agents' `skills:` lists, their `knowledge/` folders and this file together. That's meta-agent's job.
 
 ## Repository map
 
 ```
 CLAUDE.md                 this file
-docs/                     research (01–05), decisions.md, expert-roster.md
+docs/                     research (01–05), decisions.md, expert-roster.md, agent-brains.md
 .claude/agents/           12 subagents (frontmatter + system prompt)
 .claude/skills/<name>/    25 skills (SKILL.md), preloaded via each agent's skills: field
 knowledge/<agent-name>/   per-agent docs/ (official-source notes) + examples/ (run: bash knowledge/run-examples.sh)

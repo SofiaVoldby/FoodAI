@@ -12,7 +12,7 @@ These docs are the shared context for the expert agents we build next. Each file
 | 4 | Agent Console: agent listing, Claude chat, change proposals and diffs, approval → GitHub commit → redeploy, security, long jobs | [04-agent-console.md](04-agent-console.md) |
 | 5 | Testing and accessibility: search, failure, install, offline and console tests; keyboard, screen reader, contrast, live regions | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) |
 
-**Decisions:** [decisions.md](decisions.md) · **Team:** [expert-roster.md](expert-roster.md) (agents live in `.claude/agents/`, skills in `.claude/skills/`, per-agent knowledge in [`knowledge/`](../knowledge/README.md); see the root `CLAUDE.md`) lists the 12 expert agents that will design, build, test and deploy the app and run its Agent Console, and shows which skills they share.
+**Decisions:** [decisions.md](decisions.md) · **Team:** [expert-roster.md](expert-roster.md) and [agent-brains.md](agent-brains.md) (models, names, personalities) (agents live in `.claude/agents/`, skills in `.claude/skills/`, per-agent knowledge in [`knowledge/`](../knowledge/README.md); see the root `CLAUDE.md`) lists the 12 expert agents that will design, build, test and deploy the app and run its Agent Console, and shows which skills they share.
 
 ## Key decisions at a glance
 

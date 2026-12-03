@@ -8,6 +8,7 @@ Checks, per the Claude Code docs (sub-agents, skills) and CLAUDE.md:
 - tools are known; only the orchestrator has Agent
 - every skills: entry resolves to .claude/skills/<s>/SKILL.md; <= 32 per agent; not disable-model-invocation
 - skill description + when_to_use <= 1536 chars; SKILL.md < 500 lines
+- model is opus|sonnet|haiku; personality starts with a first name used in the body; row in docs/agent-brains.md matches
 - every agent is in docs/expert-roster.md and CLAUDE.md, has knowledge/<name>/ and a "Before you answer" section
 Run from the repo root: python3 knowledge/meta-agent/examples/01-lint-team.py [repo_root]
 Self-test: also lints the example agent/skill in this folder, and a broken agent that must fail.
@@ -84,7 +85,22 @@ def lint_agent(path, skills, errors, root=None, roster="", claude_md=""):
             errors.append(f"{path}: skill {s!r} has disable-model-invocation and can't be preloaded")
     if "## Before you answer" not in body or f"knowledge/{name}/" not in body:
         errors.append(f"{path}: missing 'Before you answer' section pointing at knowledge/{name}/")
+    model = fm.get("model")
+    if model not in {"opus", "sonnet", "haiku"}:
+        errors.append(f"{path}: model must be opus, sonnet or haiku (got {model!r})")
+    pers = str(fm.get("personality", ""))
+    first = pers.split(":", 1)[0] if ":" in pers else ""
+    if not re.fullmatch(r"[A-Z][a-z]+", first):
+        errors.append(f"{path}: personality must start with the agent's first name, e.g. 'Juno: ...'")
+    elif f"You are **{first}**" not in body or "## Personality" not in body:
+        errors.append(f"{path}: body must open with 'You are **{first}**' and have a '## Personality' section")
     if root is not None:
+        brains = (root / "docs/agent-brains.md").read_text(encoding="utf-8")
+        row = next((l for l in brains.splitlines() if l.startswith(f"| `{name}` |")), None)
+        if row is None:
+            errors.append(f"{path}: no row in docs/agent-brains.md")
+        elif f"**{first}**" not in row or f"`{model}`" not in row:
+            errors.append(f"{path}: docs/agent-brains.md row disagrees with name {first!r} / model {model!r}")
         if not (root / "knowledge" / str(name) / "README.md").exists():
             errors.append(f"{path}: knowledge/{name}/README.md missing")
         if f"`{name}`" not in roster and str(name) not in roster:
@@ -112,12 +128,13 @@ def main():
     assert ex_errors == [], ex_errors
 
     broken = pathlib.Path(__import__("tempfile").mkdtemp()) / "broken.md"
-    broken.write_text("---\nname: broken\ndescripton: typo\ntools: Read, Agent, Teleport\nskills:\n  - no-such-skill\n---\nHi\n")
+    broken.write_text("---\nname: broken\ndescripton: typo\nmodel: gpt\ntools: Read, Agent, Teleport\nskills:\n  - no-such-skill\n---\nHi\n")
     bad = []
     lint_agent(broken, skills, bad)
     assert any("unknown key 'descripton'" in e for e in bad)
     assert any("missing description" in e for e in bad)
     assert any("Teleport" in e for e in bad) and any("Agent tool" in e for e in bad)
+    assert any("model must be" in e for e in bad) and any("first name" in e for e in bad)
     assert any("no-such-skill" in e for e in bad) and any("Before you answer" in e for e in bad)
 
     if errors:
