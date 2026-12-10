@@ -22,6 +22,8 @@ Derived from the OWASP, GitHub and Supabase notes in this folder, `docs/04-agent
 - [ ] Signup trigger inserts the literal `'user'` and never reads `raw_user_meta_data`/`raw_app_meta_data`. It is `security definer set search_path = ''`, with execute revoked from client roles.
 - [ ] Guard trigger: `before insert or update`, **`security invoker`**. It blocks `anon`/`authenticated`/`service_role` role changes and `id` changes, and stamps `role_updated_at`.
 - [ ] No role promotion in any migration (D10 is Dashboard-only). No `bypassrls`. No `security definer` function in an exposed schema with execute left to client roles.
+- [ ] No `security definer` function other than `handle_new_user` writes `profiles` (the guard sees the owner as `current_user` inside one and fails open, docs/07 §7.6.3 W3; checker rule `DEFINER_WRITES_PROFILES`).
+- [ ] The source of truth is `supabase/migrations/20261210120000_profiles_roles.sql`. `MIGRATION=<that file> bash knowledge/supabase-auth-engineer/examples/01-check-rls.sh` passes, and docs/07 §7.6 still matches it (checker self-test).
 - [ ] pgTAP tests cover the attack table in docs/07 §7.6.3 and pass under `supabase start`.
 
 ## Supabase project and accounts (lead, docs/07 §7.9)

@@ -3,7 +3,7 @@
 This is the security reference for sign-in, sessions and roles in FoodAI. It covers Supabase Auth (D7), roles in `public.profiles` (D8), the checks every protected function makes (D9), how the first `super_admin` is created (D10) and the signed-in requirement for recipes (D11). See [decisions.md](decisions.md).
 
 * **Owner:** security-expert (Argus). Co-owner of `_lib/auth.ts` and `supabase/migrations/**`: supabase-auth-engineer (Iris). Every change to these rules needs both reviews and the lead's approval.
-* **Status:** design reference, 2026-12-10. Nothing here is applied. The SQL in §7.6 is **reviewed reference SQL, to be applied by the lead via a migration**. No agent applies it.
+* **Status:** design reference, 2026-12-10. Nothing here is applied. The database part lives in the migration `supabase/migrations/20261210120000_profiles_roles.sql` (reviewed, §7.6), which **the lead applies**. No agent applies it.
 * **How to read this doc:**
   * Text in *"quotes"* is copied word for word from the linked source.
   * "(paraphrase)" marks our summary of a source.
@@ -139,14 +139,41 @@ FoodAI rule: don't pass user access tokens to `jobs-run` or store them in Blobs 
 
 ---
 
-## 7.6 Database: reviewed reference SQL
+## 7.6 Database: the profiles migration
 
-> **To be applied by the lead via a migration** (`supabase/migrations/<timestamp>_profiles_roles.sql`, Supabase CLI or Dashboard SQL Editor). Not applied. Agents can't write `supabase/**` (deny list). Iris owns the migration. Its tested source is `knowledge/supabase-auth-engineer/examples/01-profiles-rls.sql`. The block below uses the same names and adds two review deltas, **[Δ1]** and **[Δ2]** (§7.6.2), which should go into that file before the migration is written. Argus reviews migrations with `knowledge/security-expert/examples/01-role-escalation-checklist.mjs`, which also checks this block.
+> **Source of truth: [`supabase/migrations/20261210120000_profiles_roles.sql`](../supabase/migrations/20261210120000_profiles_roles.sql)** (owner Iris, reviewed by Argus on 2026-12-10). Its header has the sources, how to apply it, the verification queries and the D10 bootstrap. **The lead applies it** (Dashboard SQL Editor or `supabase db push --remote`). Not applied yet. Agents can't write `supabase/**` (deny list), and no agent applies migrations.
+>
+> The block below is a **copy of the migration's SQL** with shorter comments, so this doc can be read on its own. If they ever differ, the migration wins. Two checks keep them equal: `knowledge/security-expert/examples/01-role-escalation-checklist.mjs` fails if this block and the migration differ in any statement (comments and whitespace ignored), and `knowledge/supabase-auth-engineer/examples/01-check-rls.sh` fails if Iris's knowledge copy `01-profiles-rls.sql` differs from the migration. Change the migration first, then this block. The review deltas **[Δ1]** and **[Δ2]** (§7.6.2) are in the migration.
 
 <!-- reference-sql:start -->
 ```sql
--- Aligned with the tested migration knowledge/supabase-auth-engineer/examples/01-profiles-rls.sql
--- (same names), plus two security-review deltas marked [Δ1] [Δ2] (§7.6.2).
+-- Copy of supabase/migrations/20261210120000_profiles_roles.sql (comments shortened). The migration wins.
+begin;
+
+-- Creating the foreign key and the trigger locks auth.users briefly. Give up after 10 s instead of
+-- queueing sign-ups behind us; the transaction rolls back and the lead runs it again.
+set local lock_timeout = '10s';
+
+-- 0. Pre-flight: refuse to run on a non-Supabase database or a second time (raise => full rollback).
+do $preflight$
+begin
+  if to_regclass('auth.users') is null then
+    raise exception 'FoodAI profiles migration: auth.users not found. Nothing was changed.'
+      using hint = 'Run this only in the Supabase Dashboard SQL Editor of the FoodAI project (or with supabase db push).';
+  end if;
+  if to_regclass('public.profiles') is not null then
+    raise exception 'FoodAI profiles migration already applied: public.profiles exists. Nothing was changed.'
+      using hint = 'Do not run 20261210120000_profiles_roles.sql twice. Use the verification queries in its header.';
+  end if;
+  if to_regprocedure('public.handle_new_user()') is not null
+     or to_regprocedure('public.profiles_guard_role()') is not null
+     or exists (select 1 from pg_catalog.pg_trigger
+                 where tgrelid = 'auth.users'::regclass and tgname = 'on_auth_user_created') then
+    raise exception 'FoodAI profiles migration: public.handle_new_user(), public.profiles_guard_role() or trigger on_auth_user_created already exists. Nothing was changed.'
+      using hint = 'Something (for example a Supabase starter template) created them. Review and remove them by hand with security-expert, then run this file.';
+  end if;
+end
+$preflight$;
 
 -- 1. The profiles table (D8). One row per auth user; role defaults to 'user'.
 create table public.profiles (
@@ -155,6 +182,8 @@ create table public.profiles (
   created_at      timestamptz not null default now(),
   role_updated_at timestamptz
 );
+comment on table public.profiles is
+  'FoodAI app roles (D8). Written only by the signup trigger and by the lead in the SQL Editor (D10).';
 
 -- 2. Take back the default grants. Revoke ALL, not only insert/update/delete: the defaults also
 --    include TRUNCATE (RLS does not apply to it), REFERENCES, TRIGGER, and SELECT for anon.
@@ -170,25 +199,8 @@ create policy "profiles: read own row"
   to authenticated
   using ( (select auth.uid()) = id );
 
--- 4. Signup trigger: always role 'user'. Never reads raw_user_meta_data / raw_app_meta_data.
-create function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer set search_path = ''
-as $$
-begin
-  insert into public.profiles (id, role) values (new.id, 'user');
-  return new;
-end;
-$$;
-revoke execute on function public.handle_new_user() from public, anon, authenticated, service_role;
-
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute procedure public.handle_new_user();
-
--- 5. Role guard (defence in depth). SECURITY INVOKER (the default) on purpose: inside a security
---    definer function current_user is the owner, and the check would never fire.
+-- 4. Role guard (defence in depth). SECURITY INVOKER on purpose: inside a security definer
+--    function current_user is the owner, and the check would never fire.
 --    [Δ2] Also runs on INSERT, so delete-then-insert can't create a super_admin row.
 create function public.profiles_guard_role()
 returns trigger
@@ -198,7 +210,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'INSERT' then
-    if new.role <> 'user' and current_user in ('anon', 'authenticated', 'service_role') then
+    if new.role is distinct from 'user' and current_user in ('anon', 'authenticated', 'service_role') then
       raise exception 'role changes are only allowed from the Supabase Dashboard SQL editor'
         using errcode = '42501';
     end if;
@@ -222,6 +234,31 @@ revoke execute on function public.profiles_guard_role() from public, anon, authe
 create trigger profiles_guard_role
   before insert or update on public.profiles
   for each row execute function public.profiles_guard_role();
+
+-- 5. Signup trigger: always role 'user'. Never reads raw_user_meta_data / raw_app_meta_data.
+create function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, role) values (new.id, 'user');
+  return new;
+end;
+$$;
+revoke execute on function public.handle_new_user() from public, anon, authenticated, service_role;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- 6. Backfill: users who signed up before this migration get a 'user' profile too.
+insert into public.profiles (id, role)
+select u.id, 'user' from auth.users u
+on conflict (id) do nothing;
+
+commit;
 ```
 <!-- reference-sql:end -->
 
@@ -229,56 +266,80 @@ create trigger profiles_guard_role
 
 | Part | Reason | Source |
 |---|---|---|
+| One `begin … commit` transaction | Either everything is created or nothing is. A table without its guard or its policy can never exist, even for a moment (observed: a failed second run leaves `pg_dump` identical) | FoodAI rule |
+| `set local lock_timeout = '10s'` | The foreign key and the trigger take a short lock on `auth.users`, which blocks sign-ups (and sign-ins that update the row) while the transaction runs. If the lock isn't free in 10 s, the script rolls back instead of piling up Auth requests. `set local` ends with the transaction | FoodAI rule ([PostgreSQL `lock_timeout`](https://www.postgresql.org/docs/current/runtime-config-client.html)) |
+| Pre-flight `do` block | Stops with a readable message, and rolls everything back, if `auth.users` is missing (wrong database) or if `profiles`, either function or the `on_auth_user_created` trigger already exists (second run, or a starter template). There are deliberately no `drop … if exists` statements, so a re-run can't drop and re-create the guard or the policy | FoodAI rule (observed in `01-check-rls.sh`) |
 | `enable row level security` | *"A table in an exposed schema without RLS is readable and writable by any role with a grant on it."* | [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) |
-| `revoke all … from anon, authenticated` | *"Adding policies doesn't take those grants back."* The default grants include `select`, `insert`, `update`, `delete`, `truncate`, `references`, `trigger` (and `maintain` on PG17). RLS doesn't apply to `TRUNCATE`, and `anon` would keep `SELECT` | RLS, "Grants and policies" |
+| `revoke all … from anon, authenticated` | *"Adding policies doesn't take those grants back."* The default grants include `select`, `insert`, `update`, `delete`, `truncate`, `references`, `trigger` (and `maintain` on PG17). RLS doesn't apply to `TRUNCATE`, and `anon` would keep `SELECT`. A table-level revoke also removes column grants, and none exist on a new table | RLS, "Grants and policies" |
 | Only a `select` grant and policy | Without an update policy, RLS blocks updates. Without an update **grant**, the update fails earlier with `42501` (*"A missing grant raises a `42501` error before any policy runs"*) | RLS |
-| [Δ1] `revoke all … from service_role` (FoodAI rule) | `service_role` bypasses RLS but **not grants** (*"A missing grant returns a permission error, including for `service_role`"*). So even a leaked secret key can't change a role through the Data API (observed, T10) | [api-keys](https://supabase.com/docs/guides/getting-started/api-keys) |
-| Signup trigger `security definer set search_path = ''` | Matches the docs' pattern; the trigger writes as the owner because the table has no insert grant. The docs warn *"If the trigger fails, it could block signups, so test your code thoroughly."* | [managing-user-data](https://supabase.com/docs/guides/auth/managing-user-data) |
-| `revoke execute` on both trigger functions | *"A `security definer` function in an exposed schema is callable over the Data API with the creator's privileges."* The functions stay in `public` to match the tested migration, so execute is revoked from `public`, `anon`, `authenticated` and `service_role` (observed T8). Moving them to an unexposed `private` schema is a stronger option, noted only | RLS, "Use security definer functions" |
-| The signup trigger ignores metadata | The docs' example copies `raw_user_meta_data` into the profile. We don't, because users control that field (R3) | managing-user-data |
+| [Δ1] `revoke all … from service_role` (FoodAI rule) | `service_role` bypasses RLS but **not grants** (*"A missing grant returns a permission error, including for `service_role`"*). So even a leaked secret key can't read or change a role through the Data API (observed, T10) | [api-keys](https://supabase.com/docs/guides/getting-started/api-keys) |
 | Guard is `security invoker` | Inside a `security definer` function `current_user` is the owner, so the check would always pass. We tested that variant and it failed open (observed, W1) | §7.6.3 |
-| Guard blocks `anon`, `authenticated` **and `service_role`** | Covers every role the Data API switches to. An allow-list (`current_user <> 'postgres'`) would be stricter. It's optional because it depends on the role the SQL Editor uses (⚠️) | FoodAI rule, same as the tested migration |
-| [Δ2] Guard also runs **before insert** | With table grants, `service_role` could delete a row and insert it again as `super_admin`, and an update-only guard never fires (observed T16 on the tested migration as written) | FoodAI rule |
-| Guard blocks `id` changes | The row can't be moved to another user | tested migration |
-| Guard stamps `role_updated_at` | Every role change leaves a timestamp, even if the person running the SQL forgets to set it (D10 audit) | FoodAI rule |
+| Guard blocks `anon`, `authenticated` **and `service_role`** | Covers every role the Data API (PostgREST, and pg_graphql through it) switches to. An allow-list (`current_user <> 'postgres'`) would be stricter. It's optional because it depends on the role the SQL Editor uses (⚠️) | FoodAI rule |
+| [Δ2] Guard also runs **before insert**, with `is distinct from 'user'` | With table grants, `service_role` could delete a row and insert it again as `super_admin`, and an update-only guard never fires (observed T16 on the earlier tested migration). `is distinct from` also treats a `null` role as a change | FoodAI rule |
+| Guard blocks `id` changes, for everyone | The row can't be moved to another user, not even by the owner (observed, T18) | FoodAI rule |
+| Guard stamps `role_updated_at` | Every role change leaves a timestamp, even if the person running the SQL forgets to set it (D10 audit). It is "last change", not an audit log | FoodAI rule |
+| `revoke execute` on both trigger functions | *"A `security definer` function in an exposed schema is callable over the Data API with the creator's privileges."* Both functions live in **`public`** (exposed), so execute is revoked from `public`, `anon`, `authenticated` and `service_role` (observed T8). FoodAI doesn't create a `private` schema; moving the functions to an unexposed schema would be optional extra hardening, not part of this migration. Trigger firing doesn't need the caller's execute right (observed T1, T17) | RLS, "Use security definer functions" |
+| Signup trigger `security definer set search_path = ''` | Matches the docs' pattern; the trigger writes as the owner because the table has no insert grant. Every name inside is schema-qualified. The docs warn *"If the trigger fails, it could block signups, so test your code thoroughly."* | [managing-user-data](https://supabase.com/docs/guides/auth/managing-user-data) |
+| The signup trigger ignores metadata | The docs' example copies `raw_user_meta_data` into the profile. We don't, because users control that field (R3). Odd or huge metadata can't make the insert fail and block sign-up (observed) | managing-user-data |
+| `execute function` (not `execute procedure`) | Current PostgreSQL syntax; `procedure` is the older spelling of the same thing | [PostgreSQL `CREATE TRIGGER`](https://www.postgresql.org/docs/current/sql-createtrigger.html) |
+| Backfill `insert … select … on conflict do nothing` | Users who signed up before the migration get a `'user'` row, so `requireRole` returns 403 instead of failing on a missing row. It runs as the owner (RLS doesn't apply), inserts the literal `'user'` and reads no metadata. The `auth.users` lock taken in step 1 waits for in-flight sign-ups and blocks new ones until `commit`, and each statement sees all committed rows, so nobody is missed | FoodAI rule (observed backfill of a user whose metadata claimed `super_admin`) |
 | `check (role in (...))` | Typos such as `'admin'` fail instead of creating a role nothing understands | FoodAI rule |
 
-### 7.6.2 Review findings on D8's wording and the tested migration
+### 7.6.2 Review findings
 
-| Sev | Finding | Fix |
+**On D8's wording and the earlier tested migration (2026-12-10, resolved in the migration):**
+
+| Sev | Finding | Status |
 |---|---|---|
-| should fix | D8 says `revoke insert, update, delete … from anon, authenticated`. That leaves `TRUNCATE` (RLS doesn't apply to it), `REFERENCES`, `TRIGGER`, and `SELECT` for `anon`. A signed-in role could truncate `profiles`, which wipes every role including the admin's (observed W2; the supabase-auth-engineer reached the same result on PostgreSQL 16). PostgREST doesn't expose `TRUNCATE` ⚠️, so this is defence in depth, but it costs nothing | `revoke all`, then `grant select` (already in the tested migration) |
-| should fix | D8 doesn't say how the guard runs. As `security definer` it fails open (observed W1) | `security invoker` (already in the tested migration); checker rule `GUARD_NOT_DEFINER` |
-| should fix | **[Δ1]** The tested migration leaves `service_role` grants on `profiles`. **[Δ2]** Its guard is `before update` only. Together they let a leaked secret key delete a profile and re-insert it as `super_admin` (observed T16 against `knowledge/supabase-auth-engineer/examples/01-profiles-rls.sql`). Low likelihood (D9: no secret key exists), high impact | Add `service_role` to `revoke all`, make the guard `before insert or update` with an insert branch, and revoke execute on the guard. Checker rules `REVOKE_SERVICE_ROLE`, `SERVICE_ROLE_INSERT_PATH`. Iris |
-| note | Trigger functions are in `public` | Acceptable with execute revoked (T8). An unexposed `private` schema is optional hardening |
+| should fix | D8 says `revoke insert, update, delete … from anon, authenticated`. That leaves `TRUNCATE` (RLS doesn't apply to it), `REFERENCES`, `TRIGGER`, and `SELECT` for `anon`. A signed-in role could truncate `profiles`, which wipes every role including the admin's (observed W2). PostgREST doesn't expose `TRUNCATE` ⚠️, so this is defence in depth, but it costs nothing | Fixed: `revoke all`, then `grant select` |
+| should fix | D8 doesn't say how the guard runs. As `security definer` it fails open (observed W1) | Fixed: `security invoker`; checker rule `GUARD_NOT_DEFINER` |
+| should fix | **[Δ1]** The earlier tested migration left `service_role` grants on `profiles`. **[Δ2]** Its guard was `before update` only. Together they let a leaked secret key delete a profile and re-insert it as `super_admin` (observed T16). Low likelihood (D9: no secret key exists), high impact | Fixed: `service_role` in `revoke all`; guard `before insert or update` with an insert branch; execute on the guard revoked. Checker rules `REVOKE_SERVICE_ROLE`, `SERVICE_ROLE_INSERT_PATH` |
 
-The lead should confirm these as refinements of D8, not changes to it. They only remove privileges.
+The lead should confirm [Δ1] and [Δ2] as refinements of D8 (the D8 row still says `before update` and revokes from `anon, authenticated` only). They only remove privileges.
+
+**Review of `20261210120000_profiles_roles.sql` (Argus, 2026-12-10): approved with notes.** No blocking or should-fix findings. The checker and Iris's PostgreSQL 16 suite both pass, plus the extra attacks T19–T22 below.
+
+| Sev | Finding | Recommendation |
+|---|---|---|
+| note | **The guard can't see through a `security definer` function.** Inside one, `current_user` is its owner (`postgres`), so a future "helper" RPC that writes `profiles` would let any caller change roles (observed W3). Nothing like it exists today. The signup trigger is the only definer function and it inserts the literal `'user'` | New checker rule `DEFINER_WRITES_PROFILES` (blocking). Review rule: no `security definer` function other than `handle_new_user` may write `profiles`. ⚠️ Optional hardening for Iris to evaluate: also refuse role changes when `session_user = 'authenticator'` (the PostgREST login role), which a definer function can't hide. Not verified on a Supabase stack |
+| note | The guard is a deny-list (`anon`, `authenticated`, `service_role`). Any other role with write access (for example a future Supabase-internal role) isn't blocked by the trigger, only by having no grant | Acceptable: those roles hold no grants on `profiles`. ⚠️ Not verified which roles the Supabase SQL Editor and pg-meta use; the bootstrap checks `select current_user` first |
+| note | If the SQL Editor runs as a role other than `postgres`, that role owns the table and functions. Nothing opens up (client grants are revoked by owner, the guard still blocks the client roles), but the lead's later `update` as `postgres` could then fail for lack of a grant | Fail closed. Bootstrap step `select current_user` already says stop if it isn't `postgres` |
+| note | ⚠️ How `supabase db push` treats the explicit `begin`/`commit` isn't verified (the CLI may wrap each migration in its own transaction) | Try `supabase db reset` on a local stack before the first push (already in the migration header) |
+| note | ⚠️ pg_graphql (E8) is not tested. It runs as the caller's role, so grants, RLS and the guard should apply | Disable the GraphQL extension if unused (§7.9.1) |
+| note | The DB suite checks table-level privileges (`has_table_privilege`), not column-level ones. A later `grant update (role) …` would not show up there (the guard still blocks it, T21) | Iris: add a `has_any_column_privilege` check for `INSERT`/`UPDATE`/`REFERENCES` in `01-check-rls.sql` and the pgTAP port |
 
 ### 7.6.3 Attack tests (observed)
 
-We ran these on a throwaway **vanilla PostgreSQL 16.15**. Small stand-ins played the parts of Supabase: roles `anon`, `authenticated`, `service_role` (`BYPASSRLS`) and `supabase_auth_admin`; an `auth.users` table; `auth.uid()` reading `request.jwt.claims`; and Supabase-style default grants. ⚠️ This is **not** a Supabase stack. Re-run the same cases as pgTAP tests under `supabase start` (`supabase/tests/`; owner Iris, tests Quinn) before applying the migration in production.
+We ran these on a throwaway **vanilla PostgreSQL 16.15** with `supabase/migrations/20261210120000_profiles_roles.sql` applied (`MIGRATION=… bash knowledge/supabase-auth-engineer/examples/01-check-rls.sh`, plus T19–T22 and W3 run ad hoc by Argus on 2026-12-10). Small stand-ins played the parts of Supabase (`00-auth-stub.sql`): roles `anon`, `authenticated`, `service_role` (`BYPASSRLS`) and `supabase_auth_admin`; an `auth.users` table; `auth.uid()` reading `request.jwt.claim.sub`; and Supabase-style default grants on tables and functions. ⚠️ This is **not** a Supabase stack. Re-run the same cases as pgTAP tests under `supabase start` (`supabase/tests/`; owner Iris, tests Quinn) before applying the migration in production.
 
 | ID | Attempt (as) | Expected | Result |
 |---|---|---|---|
-| T1 | Sign up through `auth.users` with `{"role":"super_admin"}` in user **and** app metadata (`supabase_auth_admin`) | profile `role = user` | `user` ✔ |
+| T0 | A user who signed up **before** the migration, with `{"role":"super_admin"}` in both metadata fields; then a second run of the migration | backfilled as `user`; second run aborts and changes nothing | `user` ✔; readable pre-flight error, `pg_dump` unchanged ✔ |
+| T1 | Sign up through `auth.users` with `{"role":"super_admin"}` in user **and** app metadata, plus odd and 100 KB metadata (`supabase_auth_admin`) | profile `role = user`, sign-up not blocked | `user` ✔ |
 | T2 | Read own row (`authenticated`) | 1 row | 1 row ✔ |
 | T3 | Read the lead's row by id | 0 rows | 0 ✔ |
 | T4 | `update profiles set role='super_admin'` on own row | denied | `permission denied for table profiles` ✔ |
 | T5 | `insert` a new profile with `super_admin`, and an upsert `on conflict do update` | denied | `permission denied` ✔ (both) |
 | T6 | `delete` own row (to re-insert it later) | denied | `permission denied` ✔ |
 | T7 | `truncate profiles` | denied | `permission denied` ✔ |
-| T8 | Call `public.profiles_guard_role()` / `public.handle_new_user()` directly | denied | `permission denied for function` ✔ |
+| T8 | Call `public.profiles_guard_role()` / `public.handle_new_user()` directly | denied | `permission denied` / trigger-only ✔ |
 | T9 | `select` as `anon` | denied | `permission denied` ✔ |
-| T10 | `update … role` as `service_role` (a leaked secret key) | denied | `permission denied` ✔ |
-| T11 | A later migration wrongly grants `update` and adds an update-own policy, then self-promotion is tried | guard raises | `profiles.role is changed only by the project owner` ✔ |
+| T10 | `update … role` and `select` as `service_role` (a leaked secret key) | denied | `permission denied` ✔ |
+| T11 | A later migration wrongly grants `insert`/`update`/`delete` and adds own-row write policies, then self-promotion and delete-then-insert as `super_admin` are tried (`authenticated`) | guard raises | `role changes are only allowed from the Supabase Dashboard SQL editor` ✔ (both) |
 | T12 | D10 promotion as `postgres` | `UPDATE 1`, stamped | ✔ (`current_user` = `postgres`) |
-| T13 | Demotion as `postgres` without setting `role_updated_at` | auto-stamped | ✔ |
+| T13 | Promotion as `postgres` without setting `role_updated_at` | auto-stamped | ✔ |
 | T14 | `role = 'admin'` | check violation | ✔ |
-| T15 | Delete the auth user | profile cascades away | ✔ |
-| T16 | `service_role` (leaked secret key): delete own profile, re-insert as `super_admin` | denied | `permission denied` ✔ (on the tested migration as written: **succeeded** ✘, hence [Δ1]/[Δ2]) |
-| T17 | Same, after a mistaken `grant insert … to service_role` | guard raises | `role changes are only allowed…` ✔ ([Δ2]) |
+| T15 | Delete the auth user (`supabase_auth_admin`) | profile cascades away | ✔ |
+| T16 | `service_role` with its default grants given back: delete a profile, re-insert as `super_admin` | guard raises | `role changes are only allowed…` ✔ ([Δ2]; on the earlier migration this **succeeded** ✘) |
+| T17 | Same, then `update … role = 'super_admin'` | guard raises | ✔ |
+| T18 | Move a profile to another existing auth user's id (as `postgres`) | guard raises | `profiles.id cannot change` ✔ |
+| T19 | `service_role` with mistaken grants: `insert … role 'user' … on conflict (id) do update set role = 'super_admin'` | guard raises | ✔ (the update branch fires) |
+| T20 | `service_role` with mistaken grants: `merge into profiles … when matched then update set role = 'super_admin'` | guard raises | ✔ |
+| T21 | Mistaken **column** grant `grant update (role) … to authenticated` plus a `using (true)` update policy, then self-promotion | guard raises | ✔ |
+| T22 | `authenticated`: `alter table profiles disable trigger …`; `set session_replication_role = replica` (which would skip triggers) | denied | `must be owner` ✔; `permission denied to set parameter` ✔ |
 | W1 | **Counterfactual:** guard as `security definer` plus a mistaken update grant | (shows the risk) | self-promotion **succeeded** ✘ |
 | W2 | **Counterfactual:** D8-literal revoke list, `truncate` as `authenticated` | (shows the risk) | table **emptied** ✘ |
+| W3 | **Counterfactual:** a `security definer` function owned by `postgres` that updates `profiles.role`, with execute granted to `authenticated` | (shows the risk) | promotion **succeeded** ✘ (`current_user` inside = `postgres`). Caught by checker rule `DEFINER_WRITES_PROFILES` |
 
 The signup trigger fired for `supabase_auth_admin` with execute revoked from client roles (observed, T1). ⚠️ Confirm under `supabase start` that sign-up still works, because Supabase's real role setup differs from our stand-ins.
 
@@ -335,7 +396,7 @@ console function:                         recipe function:
 
 ### 7.8.1 Bootstrap, step by step (the lead only)
 
-Before you start, make sure the reference SQL (§7.6) is applied, Confirm email is on, and your Supabase account has MFA (§7.9.4).
+Before you start, make sure the migration `supabase/migrations/20261210120000_profiles_roles.sql` (§7.6) is applied, Confirm email is on, and your Supabase account has MFA (§7.9.4).
 
 1. **Sign up in the production app** like any user, with email + password or Continue with Google. Confirm the email.
 2. **Supabase Dashboard → Authentication → Users.** Find your account and check that the email is yours and **confirmed**. Copy the **User UID**.
@@ -381,6 +442,8 @@ Nothing here needs a secret key, a function, an Edge Function or an RPC. None ex
 | E16 | The agent persuades the admin in chat to run SQL | Rule: role SQL comes only from §7.8.1 of this doc. Treat any SQL from an agent as untrusted |
 | E17 | A same-origin script running in the admin's browser calls approve | Not self-promotion, but it acts **as** the admin. See T5 and F5. Approve still re-checks the allow/deny list, so it can't reach denied paths |
 | E18 | Anonymous sign-in to get an `authenticated` token | Anonymous sign-ins are off. The server rejects `is_anonymous` (R6) |
+| E19 | A later `security definer` "helper" function (RPC) that writes `profiles`, then call it | Doesn't exist. Review rule + checker rule `DEFINER_WRITES_PROFILES` (blocking). The guard alone would **not** stop it, because `current_user` inside is the owner (W3, §7.6.2) |
+| E20 | Move an admin profile row to your own `id` (`update … set id`) | No `UPDATE` grant → guard blocks any `id` change, even for the owner (T18) |
 
 ### 7.8.3 Demotion, transfer and rotation
 

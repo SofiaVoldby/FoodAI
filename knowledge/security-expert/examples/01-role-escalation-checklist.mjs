@@ -138,6 +138,14 @@ export function checkProfilesMigration(sql) {
     if (/\bsecurity definer\b/.test(guardBody)) add('GUARD_NOT_DEFINER', 'blocking', `${guard.fn} is security definer: current_user is then the owner and the guard fails open`);
     if (!/current_user/.test(guardBody)) add('GUARD_CHECKS_ROLE', 'should-fix', `${guard.fn} does not look at current_user`);
   }
+  // The guard keys on current_user, so it can't see through a SECURITY DEFINER function: inside one, current_user is
+  // the owner (postgres) and a role write passes (observed 2026-12-10, docs/07 §7.6.3 W3). Only the signup trigger,
+  // which inserts the literal 'user', may be a definer function that writes profiles.
+  const WRITES_PROFILES = new RegExp(String.raw`\b(insert into|update|delete from|merge into|truncate( table)?) (only )?${PROFILES}\b`);
+  for (const [name, body] of fns) {
+    if (/\bsecurity definer\b/.test(body) && name !== signup?.fn && WRITES_PROFILES.test(body))
+      add('DEFINER_WRITES_PROFILES', 'blocking', `${name}: security definer function writes public.profiles; the guard trigger sees the owner as current_user and lets a role change through`);
+  }
   // A leaked secret key (service_role) with table grants can DELETE a row and INSERT it again as super_admin
   // if the guard only covers UPDATE (observed on PostgreSQL 16, docs/07 §7.6.3 T16).
   if (!/\bservice_role\b/.test(revoked) && !(guard && /insert/.test(guard.events)))
@@ -251,13 +259,26 @@ assert.deepEqual(rules(GOOD + `update public.profiles set role = 'super_admin' w
   ['NO_PROMOTION_IN_REPO']);
 assert.deepEqual(rules(GOOD + 'grant select on public.profiles to anon;'), ['NO_ANON_GRANT']);
 
-// Keep docs/07 honest: its reviewed reference SQL block must pass too (skipped if the repo isn't next to us).
+// A later "helper" RPC that writes profiles as security definer walks past the current_user guard (W3).
+assert.deepEqual(rules(GOOD + `create function public.set_role(uid uuid, r text) returns void language sql
+security definer set search_path = '' as $$ update public.profiles set role = r where id = uid $$;
+grant execute on function public.set_role(uuid, text) to authenticated;`), ['DEFINER_WRITES_PROFILES', 'NO_PUBLIC_DEFINER']);
+
+// Keep docs/07 honest: its block must pass the checker AND be the production migration, statement for statement
+// (comments and whitespace ignored). Skipped if the repo isn't next to us.
 const doc = new URL('../../../docs/07-authentication-and-roles.md', import.meta.url);
+const migration = new URL('../../../supabase/migrations/20261210120000_profiles_roles.sql', import.meta.url);
 if (existsSync(doc)) {
   const md = readFileSync(doc, 'utf8');
   const block = /<!-- reference-sql:start -->\s*```sql\n([\s\S]*?)```\s*<!-- reference-sql:end -->/.exec(md);
   assert.ok(block, 'docs/07 reference-sql block not found');
   assert.deepEqual(rules(block[1]), [], 'docs/07 §7.6 reference SQL passes the checker');
-  console.log('OK docs/07 reference SQL passes');
+  if (existsSync(migration)) {
+    const prod = readFileSync(migration, 'utf8');
+    assert.deepEqual(rules(prod), [], 'production migration passes the checker');
+    assert.deepEqual(splitStatements(block[1]), splitStatements(prod),
+      'docs/07 §7.6 SQL drifted from supabase/migrations/20261210120000_profiles_roles.sql (the migration is the source of truth)');
+    console.log('OK docs/07 §7.6 SQL passes and matches the production migration statement for statement');
+  } else console.log('OK docs/07 reference SQL passes');
 }
-console.log('OK role-escalation checker: reference SQL clean; 12 bad migrations caught (policies, grants, metadata, guard, promotion)');
+console.log('OK role-escalation checker: reference SQL clean; 13 bad migrations caught (policies, grants, metadata, guard, definer bypass, promotion)');
