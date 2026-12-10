@@ -1,13 +1,13 @@
 # 4. Agent Console
 
-The Agent Console is a password-protected page in the deployed app (`/console.html`). On it a user can:
+The Agent Console is the **Agents page** of the deployed app (`/console/`). Only signed-in accounts with the `super_admin` role can use it (D7–D10, [07](07-authentication-and-roles.md)). On it a super_admin can:
 
 1. See every agent defined in `.claude/agents/` with its **name, model and personality**.
 2. **Chat** with any agent through a Netlify Function that calls the Claude API. The API key is a server-side env var.
 3. Ask an agent to **propose code changes**, and **review the diff**.
 4. **Approve** a proposal. Only then is it committed to GitHub `main`, which triggers a Netlify redeploy.
 
-> Research date: 2026-12-03. Sources are listed below. ⚠️ marks gaps in the docs.
+> Research date: 2026-12-03. Auth sections updated 2026-12-10 for Supabase Auth (D7–D11). Sources are listed below. ⚠️ marks gaps in the docs.
 
 ## 4.1 Sources
 
@@ -25,6 +25,7 @@ The Agent Console is a password-protected page in the deployed app (`/console.ht
 | Netlify functions, background, streaming, Blobs, rate limits | see [03-netlify-architecture.md](03-netlify-architecture.md) |
 | Claude Code subagents | https://code.claude.com/docs/en/sub-agents |
 | Claude Code skills | https://code.claude.com/docs/en/skills |
+| Supabase Auth, roles, token checks | see [07-authentication-and-roles.md](07-authentication-and-roles.md) §7.1 |
 
 ---
 
@@ -59,7 +60,7 @@ You are the Recipe Matcher for the What Can I Cook? app...
 * maps the model alias to a Claude API model ID,
 * writes `netlify/functions/_generated/agents.json`: `[{ name, description, personality, modelAlias, modelId, systemPrompt }]`.
 
-`agents.mts` (`GET /api/agents`, authenticated) returns everything **except** `systemPrompt`. System prompts stay server-side.
+`agents.mts` (`GET /api/agents`, `super_admin` only) returns everything **except** `systemPrompt`. System prompts stay server-side.
 
 ### Model alias → Claude API model ID
 
@@ -89,7 +90,7 @@ import Anthropic from "@anthropic-ai/sdk";
 const client = new Anthropic({ timeout: 50_000, maxRetries: 1 }); // stay inside Netlify's 60 s
 
 export default async (req: Request, context: Context) => {
-  const session = await requireSession(req, context);          // 401 if missing
+  const admin = await requireRole(req, "super_admin");          // 401 no/invalid token, 403 not super_admin (doc 07 §7.7)
   const agent = getAgent(context.params.name);                  // 404 if unknown
   const { messages } = validateChatBody(await req.json());     // ≤ 20 turns, ≤ 8k chars each
 
@@ -157,19 +158,24 @@ Notes:
 
 ## 4.5 Security design
 
-### 4.5.1 Password gate with server-side authorization
+### 4.5.1 Supabase sign-in and the `super_admin` role
 
-* **Login:** `POST /api/auth/login {password}`.
-  * Compare `scrypt(password, salt)` against `CONSOLE_PASSWORD_HASH` with `crypto.timingSafeEqual`.
-  * On success, set a cookie with `context.cookies.set(...)`: `__Host-fc_session=<payload>.<HMAC-SHA256(SESSION_SECRET)>` with `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800` (8 h).
-  * Payload: `{sid, iat, exp}`.
-* **Every** console function (`agents`, `agent-chat`, `jobs-*`, `proposals`) calls `requireSession()` first and returns `401` otherwise. Hiding `console.html` or using client-side checks is **not** authorization. The static page can be public; the data and actions are not.
-* **CSRF:** `SameSite=Strict`, plus checks on all `POST`s:
-  * `Origin` must equal `process.env.URL` (or the deploy URL),
-  * a custom header `X-Requested-With: fetch` must be present.
-* **Logout** clears the cookie. Rotating `SESSION_SECRET` (and redeploying) invalidates all sessions.
-* **Brute force:** Netlify `rateLimit` on `/api/auth/login` (5/min/IP) plus a Blobs lockout (10 failures → 15 min lock per hashed IP).
-* **Alternative:** Netlify's own site protection ("team login protection" / password protection) puts `context.user` in front of functions. Per the API docs, `user` is `undefined` for basic password protection and only set for Netlify team login. ⚠️ Which plans offer this was not checked. The custom gate above works on every plan.
+The console's own password gate (`/api/auth/login`, `/api/auth/logout`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, the `__Host-fc_session` cookie and the login lockout) is **removed** (D7). Identity is Supabase Auth. Roles live only in `public.profiles` (D8). The full security reference is [07-authentication-and-roles.md](07-authentication-and-roles.md); this section is the console summary.
+
+* **Sign-in** happens in the browser with supabase-js (`flowType: 'pkce'`): email + password or Continue with Google. The browser sends `Authorization: Bearer <access_token>` on every `/api/*` call. No cookie carries the session.
+* **Every** console function (`agents`, `agent-chat`, `jobs-*`, `proposals`) checks, in this order (D9; doc 07 §7.7.2):
+  1. Not the production deploy context → `404`.
+  2. State-changing request fails the Origin / `Sec-Fetch-Site` / `X-Requested-With: fetch` guard → `403`.
+  3. Bearer token missing or malformed, `auth.getUser(token)` fails, or the user is anonymous → `401`.
+  4. `select role from public.profiles where id = <user id>`, read through PostgREST **with the user's own token** (RLS lets users read only their own row). No row, or role ≠ `super_admin` → `403`. Supabase unreachable → `503`. Never `200`.
+  5. The role is **never cached** across requests, so demoting an admin takes effect on their next request.
+* **Shared code:** `netlify/functions/_lib/auth.ts` exports `requireUser(req)` (recipe routes, D11) and `requireRole(req, 'super_admin')` (console). It is deny-listed for agents.
+* **Never trusted:** `getSession()` on the server, `user_metadata`, `app_metadata`, JWT claims as a role, and request headers or bodies naming a role. Hiding the Agents page from non-admins is UX only; the functions are the gate.
+* **CSRF:** bearer tokens aren't sent automatically, so classic CSRF mostly disappears. The Origin guard stays as defence in depth. XSS is now the main token-theft risk, because supabase-js keeps the session in `localStorage` (doc 07 §7.11.1, open item F5).
+* **Sign-out** uses supabase-js `signOut()`. Removing an admin's access means a role change in SQL, not a secret rotation (doc 07 §7.8.3).
+* **Brute force:** Supabase Auth applies its own per-IP rate limits to sign-up, sign-in, reset and token requests (doc 07 §7.9.1). The Netlify rule that guarded `/api/auth/login` now goes to `agent-chat` (§4.5.6).
+* **Who is super_admin:** only accounts the lead promotes by hand with SQL in the Supabase Dashboard (D10). No function, RPC, agent or client call can change a role, and FoodAI holds no Supabase secret key. Step by step, and every escalation path with what blocks it, is in doc 07 §7.8.
+* **Background job:** `jobs-run` gets no user token. It trusts the job record that `jobs-create` wrote after `requireRole`. **Approve re-checks the role with the approver's own token.**
 
 ### 4.5.2 Fine-grained GitHub token limited to this repository
 
@@ -223,7 +229,12 @@ The rules live in `_lib/allowlist.ts` and are applied **in `propose_change` and 
 const WRITE_ALLOW = ["public/**", "src/**", "docs/**", "tests/**"];        // globs
 const WRITE_DENY  = [".claude/**", "netlify/**", "netlify.toml", "package.json",
                      "package-lock.json", "scripts/**", ".github/**", "**/.env*",
-                     "public/sw.js"];   // SW changes are high-impact: human-only edits
+                     "public/sw.js",    // SW changes are high-impact: human-only edits
+                     // D7: auth, roles and the console UI are human-only
+                     "supabase/**",                            // SQL migrations, RLS, role guard
+                     "public/auth/**", "public/js/auth/**",    // sign-in/up, reset, callback
+                     "public/console/**", "public/js/console/**", // the UI approvals go through
+                     "public/vendor/**"];                      // vendored supabase-js
 const READ_ALLOW  = [...WRITE_ALLOW, "README.md", "netlify.toml", "package.json"];
 ```
 
@@ -236,11 +247,17 @@ Path validation, in this order:
 
 **Why `netlify/**`, `package.json`, `scripts/**` and `.github/**` are denied:** code in those paths runs at build time or on the server, where it can read secrets (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`). An agent edit there could leak them in the next deploy. `.claude/**` is denied so an agent can't rewrite its own instructions.
 
+**Why the D7 additions are denied:** agents must not be able to change who can sign in, how roles are stored, the console UI that approvals go through, or the auth library itself. `netlify/**` already covers `_lib/auth.ts`.
+
+⚠️ **Open (doc 07 §7.13):** F4: `public/_redirects` and `public/_headers` fall under `public/**`. F5: other same-origin JS can still read the admin's session. Both need a decision before launch. Deny-list changes need security-expert and agent-console-engineer sign-off.
+
 ### 4.5.5 Protecting secrets
 
 * Secrets exist only as Netlify env vars, scoped to Functions and marked secret (Secrets Controller). They are **never** in the repo, `netlify.toml`, client bundles or Blobs.
 * Function responses and logs never include env values or raw upstream error bodies. Add a test that greps responses for secret values (doc 05).
-* Content-Security-Policy `connect-src 'self'` means the browser only talks to our own functions.
+* Content-Security-Policy `connect-src 'self' https://<project-ref>.supabase.co` means the browser talks only to our own functions and our own Supabase project (full CSP in doc 07 §7.9.3).
+* Supabase: only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` exist (not secret). **No Supabase secret key or `service_role` key is created, stored or used** (D9). Leak detection is in doc 07 §7.10.1.
+* Access and refresh tokens are never logged, stored in Blobs or echoed. Log the user id, not the email.
 * Netlify secret scanning checks build output for secret values. Keep it enabled.
 * **Prompt injection:** repository files, TheMealDB text and user chat can contain instructions. Mitigations:
   * The tools can't commit.
@@ -252,8 +269,9 @@ Path validation, in this order:
 
 | Layer | Limit |
 |---|---|
-| Netlify `rateLimit` (per IP) | login 5/min; meals 60/min (Free plan allows only 2 rules; see doc 03) |
-| App, per session (Blobs counter) | chat 20/10 min; jobs 3/10 min |
+| Netlify `rateLimit` (per IP) | `agent-chat` 10/60 s; `meals` 60/60 s (Free plan allows only 2 rules; see doc 03) |
+| Supabase Auth (per IP, built in) | sign-up/sign-in/reset and token endpoints (doc 07 §7.9.1) |
+| App, per user id (Blobs counter) | chat 20/10 min; jobs 3/10 min |
 | App, global per day (Blobs, `onlyIfMatch`) | `AGENT_DAILY_JOB_LIMIT` jobs (e.g. 30), chats (e.g. 300) |
 | Claude API | Org rate limits apply (see the rate-limits doc). The SDK retries `429`/`5xx` (`maxRetries`). Surface "busy, try again" |
 | Anthropic Console | Set a monthly spend limit on the API key's workspace (⚠️ not re-verified in this pass) |
@@ -285,15 +303,18 @@ Path validation, in this order:
 
 ## 4.7 API summary
 
+"admin" = Bearer token + `super_admin` role, checked on every request (D9). "Origin" = the Origin / `Sec-Fetch-Site` / `X-Requested-With` guard. Every console route returns `404` outside production. Full matrix: doc 07 §7.5.
+
 | Method & path | Auth | Mode | Purpose |
 |---|---|---|---|
-| `POST /api/auth/login` | — | sync | Password → session cookie |
-| `POST /api/auth/logout` | session | sync | Clear cookie |
-| `GET /api/agents` | session | sync | List agents (no system prompts) |
-| `POST /api/agents/:name/chat` | session + CSRF | streaming | Chat |
-| `POST /api/jobs` | session + CSRF | sync | Start a proposal job |
+| `GET /api/config` | public | sync | `{ supabaseUrl, supabasePublishableKey }` from env |
+| `GET /api/agents` | admin | sync | List agents (no system prompts) |
+| `POST /api/agents/:name/chat` | admin + Origin | streaming | Chat |
+| `POST /api/jobs` | admin + Origin | sync | Start a proposal job |
 | `POST /api/internal/jobs-run` | `x-job-secret` | background | Run the job |
-| `GET /api/jobs/:id` | session | sync | Poll status |
-| `GET /api/proposals/:id` | session | sync | Get diff |
-| `POST /api/proposals/:id/approve` | session + CSRF | sync | Re-validate → commit → deploy |
-| `POST /api/proposals/:id/reject` | session + CSRF | sync | Reject |
+| `GET /api/jobs/:id` | admin | sync | Poll status |
+| `GET /api/proposals/:id` | admin | sync | Get diff |
+| `POST /api/proposals/:id/approve` | admin + Origin (role re-checked) | sync | Re-validate → commit → deploy |
+| `POST /api/proposals/:id/reject` | admin + Origin | sync | Reject |
+
+`POST /api/auth/login` and `POST /api/auth/logout` are removed (D7). Sign-in and sign-out happen in the browser through Supabase Auth.
