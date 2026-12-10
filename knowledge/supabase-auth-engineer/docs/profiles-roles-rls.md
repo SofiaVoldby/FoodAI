@@ -7,7 +7,7 @@
 - Custom claims & RBAC (the approach FoodAI does *not* use): https://supabase.com/docs/guides/api/custom-claims-and-role-based-access-control-rbac
 - ⚠️ PostgreSQL row-security docs (https://www.postgresql.org/docs/current/ddl-rowsecurity.html) were not reachable from this environment; PostgreSQL behaviour below is marked tested (seen on PostgreSQL 16) or ⚠️.
 
-Read 2026-12-10. *Italics* = verbatim; the rest is paraphrase or a **FoodAI rule**. ⚠️ = not verified. The full migration is `examples/01-profiles-rls.sql`; `examples/01-check-rls.sh` proves every claim marked "tested" on a real PostgreSQL 16 (with a stub `auth` schema).
+Read 2026-12-10. *Italics* = verbatim; the rest is paraphrase or a **FoodAI rule**. ⚠️ = not verified. The production migration is `supabase/migrations/20261210120000_profiles_roles.sql` (source of truth; `examples/01-profiles-rls.sql` is a checked copy); `examples/01-check-rls.sh` proves every claim marked "tested" on a real PostgreSQL 16 (with a stub `auth` schema).
 
 ## What Supabase says
 - Grants vs policies: *"Grants decide whether a role can run an operation on the table at all. Policies decide which rows that operation applies to. Set both for every table you expose."*
@@ -23,14 +23,15 @@ Read 2026-12-10. *Italics* = verbatim; the rest is paraphrase or a **FoodAI rule
 - security definer: *"Set `search_path = ''` on every `security definer` function and schema-qualify the names inside it."* and *"A `security definer` function in an exposed schema is callable over the Data API with the creator's privileges."*
 - Secret keys: *"Policies never apply to a secret key, because `service_role` has the `BYPASSRLS` attribute."* (api-keys)
 
-## FoodAI schema (D8) — summary of `examples/01-profiles-rls.sql`
+## FoodAI schema (D8) — summary of `supabase/migrations/20261210120000_profiles_roles.sql`
 | Piece | Definition | Why |
 |---|---|---|
 | Table | `profiles(id uuid primary key references auth.users(id) on delete cascade, role text not null default 'user' check (role in ('user','super_admin')), created_at timestamptz not null default now(), role_updated_at timestamptz)` | Only two roles; `check` stops typos and invented roles. FK on the primary key, as the guide advises. |
-| Grants | `revoke all on public.profiles from anon, authenticated; grant select on public.profiles to authenticated;` | Removes Supabase's default "every privilege" grants, **including TRUNCATE, which RLS does not cover** (tested). |
+| Grants | `revoke all on public.profiles from anon, authenticated, service_role; grant select on public.profiles to authenticated;` | Removes Supabase's default "every privilege" grants, **including TRUNCATE, which RLS does not cover** (tested). `service_role` too (security-expert [Δ1]): it bypasses RLS but not grants (tested). |
 | RLS | `enable row level security` + ONE policy `for select to authenticated using ((select auth.uid()) = id)` | Each user reads only their own row. No insert/update/delete policy, now or later. |
-| Signup trigger | `after insert on auth.users` → `public.handle_new_user()` (`security definer set search_path = ''`) inserts `(new.id, 'user')`; `revoke execute … from public, anon, authenticated` | Ignores `raw_user_meta_data` completely. |
-| Guard trigger | `before update on public.profiles` → `public.profiles_guard_role()` (**security invoker**): raise `42501` if `role` changes and `current_user in ('anon','authenticated','service_role')`; raise if `id` changes; stamp `role_updated_at = now()` on any accepted role change | Defence in depth if someone ever adds a grant/policy by mistake. Must not be `security definer`: `current_user` would become the owner and the check would never fire (tested by mutation). |
+| Signup trigger | `after insert on auth.users` → `public.handle_new_user()` (`security definer set search_path = ''`) inserts `(new.id, 'user')`; `revoke execute … from public, anon, authenticated, service_role` | Ignores `raw_user_meta_data`/`raw_app_meta_data` completely, so odd metadata can't block sign-up (tested as the Auth role with null, array, string, numeric and 100 KB values). |
+| Guard trigger | `before insert or update on public.profiles` → `public.profiles_guard_role()` (**security invoker**, execute revoked): raise `42501` if `role` changes, or a row is inserted with a role other than `'user'` ([Δ2], blocks delete-then-reinsert, T16), while `current_user in ('anon','authenticated','service_role')`; raise if `id` changes; stamp `role_updated_at = now()` on any accepted role change | Defence in depth if someone ever adds a grant/policy by mistake. Must not be `security definer`: `current_user` would become the owner and the check would never fire (tested by mutation). |
+| Wrapper | `begin; set local lock_timeout = '10s'; <pre-flight DO block> … backfill … commit;` | One transaction. Pre-flight aborts with a readable error if `auth.users` is missing or `public.profiles` / the functions / `on_auth_user_created` already exist (tested: second run changes nothing). Backfill `insert … select id, 'user' from auth.users on conflict (id) do nothing` runs after the trigger exists, so no sign-up falls in a gap. |
 
 Tested findings worth knowing:
 - The brief's minimum `revoke insert, update, delete` is **not enough** on its own: in the test, `authenticated` could still `TRUNCATE public.profiles` (wiping every row, the super_admin's included) and `anon` keeps `SELECT`. Use `revoke all` + `grant select … to authenticated`. (PostgREST doesn't expose TRUNCATE, but SQL-level grants are the last line.)
@@ -62,4 +63,4 @@ Tested findings worth knowing:
 ## Testing pattern
 - Imitate a PostgREST request in SQL: `set role authenticated; select set_config('request.jwt.claim.sub', '<uuid>', false);` (the example's stub `auth.uid()` reads that setting; real Supabase reads the request JWT claims ⚠️ exact setting name differs by version, so on a real project prefer `supabase test db` with pgTAP).
 - Expected denials are SQLSTATE `42501` (`insufficient_privilege`); catch exactly that, so other errors still fail the test.
-- Mutation-check the tests: the example fails if `revoke all` is weakened, if the trigger copies the metadata role, if the guard becomes `security definer`, or if the policy becomes `using (true)` (all four checked while writing it).
+- Mutation-check the tests (re-run 2026-12-10 on the production migration, 12 mutations, all caught): guard `security definer`; guard `before update` only; `service_role` not revoked; `revoke insert, update, delete` instead of `revoke all`; signup copies the metadata role; policy `using (true)`; backfill removed; pre-flight table check removed; EXECUTE not revoked; guard insert branch disabled; id check removed; `role_updated_at` stamp removed.

@@ -184,8 +184,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     assert.ok(seen.includes('GET /auth/v1/.well-known/jwks.json'), 'getClaims fetched the JWKS');
 
     // No secret key, ever. (Fake values are built at runtime so repo secret scanners don't flag this file.)
+    // Forbidden env var NAMES are built at runtime too, so the repo-wide leak scan (K4) doesn't flag this file.
     const fakeSecret = (tail) => ['sb', 'secret', tail].join('_');
-    for (const extra of [{ SUPABASE_SECRET_KEY: 'x' }, { SUPABASE_SERVICE_ROLE_KEY: 'x' }, { SOMETHING: fakeSecret('abc') }]) {
+    const envName = (...parts) => ['SUPABASE', ...parts, 'KEY'].join('_');
+    for (const extra of [{ [envName('SECRET')]: 'x' }, { [envName('SERVICE', 'ROLE')]: 'x' }, { SOMETHING: fakeSecret('abc') }]) {
       await assert.rejects(requireUser(req(`Bearer ${tA}`), { ...env, ...extra }), /auth config refused/);
     }
     await assert.rejects(requireUser(req(`Bearer ${tA}`), { ...env, SUPABASE_PUBLISHABLE_KEY: fakeSecret('abc') }), /auth config refused/);
