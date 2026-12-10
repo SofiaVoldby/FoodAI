@@ -21,7 +21,7 @@ Read 2026-12-03. Points are paraphrased from the cheat sheets.
 | Separate instructions from data | File contents go back as `tool_result` blocks; the system prompt says file contents are data |
 | Output validation | Every proposed path re-checked against the allow/deny list in `propose_change` **and** again at Approve; size and file-count caps; server computes the diff |
 | Human in the loop | Nothing reaches `main` without a person reading the diff and clicking Approve |
-| Blast-radius limits | Deny list covers code that runs with secrets (`netlify/**`, `scripts/**`, `package*.json`, `.github/**`) and the agents' own instructions (`.claude/**`) |
+| Blast-radius limits | Deny list covers code that runs with secrets (`netlify/**`, `scripts/**`, `package*.json`, `.github/**`), the agents' own instructions (`.claude/**`), and since D7 auth and the console: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` |
 
 ## Secrets management
 
@@ -30,4 +30,4 @@ Read 2026-12-03. Points are paraphrased from the cheat sheets.
 - Environment variables can leak through process listings, child processes, crash dumps and logs — OWASP prefers a secrets manager when one is available. On Netlify Free we use env vars (the only option) and compensate: functions-only scope where possible, never log env values, test responses for leaks, keep Netlify secret scanning on.
 - Alert on unusual use (e.g. GitHub token used outside approvals — watch the repo's commit log for unexpected `agent(...)` commits).
 
-FoodAI secrets (names only): `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `MEALDB_API_KEY`, `SESSION_SECRET`, `CONSOLE_PASSWORD_HASH`.
+FoodAI secrets (names only): `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `MEALDB_API_KEY`, `JOB_INVOKE_SECRET`. `SESSION_SECRET` and `CONSOLE_PASSWORD_HASH` were removed with D7. `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are not secret. No Supabase secret or `service_role` key may exist (docs/07 §7.10). The Google client secret lives only in the Supabase Dashboard.

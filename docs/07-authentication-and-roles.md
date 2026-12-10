@@ -82,7 +82,7 @@ Related FoodAI docs: [04 Agent Console](04-agent-console.md) (jobs, proposals, a
 | T4 | A1/A2 calls console functions directly | Each function checks the token and then the role, every request (D9). It returns 404 outside production | None for direct calls |
 | T5 | A3 steals the super_admin session from `localStorage` (supabase-js default storage) | Strict CSP, no `innerHTML` with data, vendored and pinned supabase-js, the deny list covers auth/console/vendor code, human diff review | **Open (§7.13 F5).** Any same-origin script can read the token. Agent-writable `public/**` JS runs on the same origin. A stolen refresh token lasts until sign-out or a password change |
 | T6 | A4 hijacks a password-reset or confirmation link through a wildcard redirect URL | Exact redirect URLs only, no `*.netlify.app` wildcard. PKCE: the code is single-use and valid for 5 minutes | `http://localhost:8888/**` (dev) stays on the list. Remove it when a separate dev project exists (§7.9.1) |
-| T7 | A5 uses a leaked secret / `service_role` key | FoodAI creates none (D9). Legacy keys are disabled. `profiles` grants nothing to `service_role` and the guard allows only `postgres` (observed, §7.6.3). Scans K1–K4 | A secret key could still use the Auth admin API, for example to generate a sign-in link for the lead's email. **So no secret key may exist** (§7.10) |
+| T7 | A5 uses a leaked secret / `service_role` key | FoodAI creates none (D9). Legacy keys are disabled. `profiles` grants nothing to `service_role`, and the guard blocks `service_role` on insert and update (observed, §7.6.3 T10, T16, T17). Scans K1–K4 | A secret key could still use the Auth admin API, for example to generate a sign-in link for the lead's email. **So no secret key may exist** (§7.10) |
 | T8 | A5 takes over the lead's Supabase, GitHub or Google account | MFA on all three (§7.9.4) | Account recovery paths of those providers |
 | T9 | A6 proposes changes to auth UI, the auth library, functions, migrations or headers | Server-side deny list in `propose_change` **and** at approve (§7.11.2), plus human review | `public/_headers` / `public/_redirects` are writable today (§7.13 F4). So are HTML pages that load scripts |
 | T10 | A6 asks the admin in chat to "just run this SQL" | FoodAI rule: role SQL is typed only from §7.8 of this doc, never copied from agent output | Depends on people |
@@ -123,7 +123,7 @@ D9 and D11. "401" = no valid token. "403" = valid token, wrong role or no profil
 | Static pages: `/`, `/recipe*`, `/auth/*`, `/console/` (files only) | GET | page loads | page loads | page loads | none (pages are public; data isn't) |
 | `/api/config` → `{ supabaseUrl, supabasePublishableKey }` | GET | 200 | 200 | 200 | none. Values come from env, never from `public/` |
 | `/api/meals/*` | GET | **401** | 200 | 200 | `requireUser` (may use `getClaims`, §7.7) |
-| `/api/agents` | GET | **401** | **403** | 200 | 404 outside prod → `requireRole('super_admin')` (`getUser`) |
+| `/api/agents` | GET | **401** | **403** | 200 | 404 outside prod → `requireRole('super_admin')` (`getUser`; `getClaims` under proposed P1) |
 | `/api/agents/:name/chat` | POST | **401** | **403** | 200 | as above + Origin guard + Netlify rule `agent-chat` 10/60 s + Blobs caps |
 | `/api/jobs` | POST | **401** | **403** | 202/200 | as above + Origin guard + Blobs caps |
 | `/api/jobs/:id` | GET | **401** | **403** | 200 | as above |
@@ -141,15 +141,14 @@ FoodAI rule: don't pass user access tokens to `jobs-run` or store them in Blobs 
 
 ## 7.6 Database: reviewed reference SQL
 
-> **To be applied by the lead via a migration** (`supabase/migrations/<timestamp>_profiles_and_roles.sql`, Supabase CLI or Dashboard SQL Editor). Not applied. Agents can't write `supabase/**` (deny list). Iris owns the migration file. Argus reviews it with the checker in `knowledge/security-expert/examples/01-role-escalation-checklist.mjs`, which also checks this block.
+> **To be applied by the lead via a migration** (`supabase/migrations/<timestamp>_profiles_roles.sql`, Supabase CLI or Dashboard SQL Editor). Not applied. Agents can't write `supabase/**` (deny list). Iris owns the migration. Its tested source is `knowledge/supabase-auth-engineer/examples/01-profiles-rls.sql`. The block below uses the same names and adds two review deltas, **[Δ1]** and **[Δ2]** (§7.6.2), which should go into that file before the migration is written. Argus reviews migrations with `knowledge/security-expert/examples/01-role-escalation-checklist.mjs`, which also checks this block.
 
 <!-- reference-sql:start -->
 ```sql
--- 1. Private schema for trigger functions. Never add it to the Data API's exposed schemas.
-create schema if not exists private;
-revoke all on schema private from public;
+-- Aligned with the tested migration knowledge/supabase-auth-engineer/examples/01-profiles-rls.sql
+-- (same names), plus two security-review deltas marked [Δ1] [Δ2] (§7.6.2).
 
--- 2. The profiles table (D8). One row per auth user; role defaults to 'user'.
+-- 1. The profiles table (D8). One row per auth user; role defaults to 'user'.
 create table public.profiles (
   id              uuid primary key references auth.users (id) on delete cascade,
   role            text not null default 'user' check (role in ('user', 'super_admin')),
@@ -157,39 +156,41 @@ create table public.profiles (
   role_updated_at timestamptz
 );
 
--- 3. RLS on, then take back the default grants. Revoke ALL (not only insert/update/delete):
---    the defaults also include truncate, references, trigger (and maintain on PG17).
-alter table public.profiles enable row level security;
-revoke all on table public.profiles from public, anon, authenticated, service_role;
+-- 2. Take back the default grants. Revoke ALL, not only insert/update/delete: the defaults also
+--    include TRUNCATE (RLS does not apply to it), REFERENCES, TRIGGER, and SELECT for anon.
+--    [Δ1] service_role too: grants still apply to it, so a leaked secret key can't write roles.
+revoke all on table public.profiles from anon, authenticated, service_role;
 grant select on table public.profiles to authenticated;
 
--- 4. The ONLY policy: a signed-in user can read their own row. No insert/update/delete policies.
-create policy "profiles_select_own"
-on public.profiles for select
-to authenticated
-using ( (select auth.uid()) = id );
+-- 3. RLS with exactly ONE policy: a signed-in user reads only their own row.
+alter table public.profiles enable row level security;
 
--- 5. Signup trigger: always role 'user'. Never reads raw_user_meta_data / raw_app_meta_data.
-create function private.handle_new_user()
+create policy "profiles: read own row"
+  on public.profiles for select
+  to authenticated
+  using ( (select auth.uid()) = id );
+
+-- 4. Signup trigger: always role 'user'. Never reads raw_user_meta_data / raw_app_meta_data.
+create function public.handle_new_user()
 returns trigger
 language plpgsql
-security definer
-set search_path = ''
+security definer set search_path = ''
 as $$
 begin
   insert into public.profiles (id, role) values (new.id, 'user');
   return new;
 end;
 $$;
-revoke all on function private.handle_new_user() from public, anon, authenticated, service_role;
+revoke execute on function public.handle_new_user() from public, anon, authenticated, service_role;
 
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute function private.handle_new_user();
+  for each row execute procedure public.handle_new_user();
 
--- 6. Role guard (defence in depth). SECURITY INVOKER on purpose: current_user must be the
---    caller's role. As SECURITY DEFINER it would always see the owner and allow everything.
-create function private.guard_profile_role()
+-- 5. Role guard (defence in depth). SECURITY INVOKER (the default) on purpose: inside a security
+--    definer function current_user is the owner, and the check would never fire.
+--    [Δ2] Also runs on INSERT, so delete-then-insert can't create a super_admin row.
+create function public.profiles_guard_role()
 returns trigger
 language plpgsql
 security invoker
@@ -197,28 +198,30 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'INSERT' then
-    if new.role <> 'user' and current_user <> 'postgres' then
-      raise exception 'profiles.role is set only by the project owner' using errcode = '42501';
+    if new.role <> 'user' and current_user in ('anon', 'authenticated', 'service_role') then
+      raise exception 'role changes are only allowed from the Supabase Dashboard SQL editor'
+        using errcode = '42501';
     end if;
     return new;
   end if;
   if new.id is distinct from old.id then
-    raise exception 'profiles.id is immutable' using errcode = '42501';
+    raise exception 'profiles.id cannot change' using errcode = '42501';
   end if;
   if new.role is distinct from old.role then
-    if current_user <> 'postgres' then
-      raise exception 'profiles.role is changed only by the project owner' using errcode = '42501';
+    if current_user in ('anon', 'authenticated', 'service_role') then
+      raise exception 'role changes are only allowed from the Supabase Dashboard SQL editor'
+        using errcode = '42501';
     end if;
     new.role_updated_at := now();
   end if;
   return new;
 end;
 $$;
-revoke all on function private.guard_profile_role() from public, anon, authenticated, service_role;
+revoke execute on function public.profiles_guard_role() from public, anon, authenticated, service_role;
 
 create trigger profiles_guard_role
   before insert or update on public.profiles
-  for each row execute function private.guard_profile_role();
+  for each row execute function public.profiles_guard_role();
 ```
 <!-- reference-sql:end -->
 
@@ -227,25 +230,27 @@ create trigger profiles_guard_role
 | Part | Reason | Source |
 |---|---|---|
 | `enable row level security` | *"A table in an exposed schema without RLS is readable and writable by any role with a grant on it."* | [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) |
-| `revoke all … from anon, authenticated` | *"Adding policies doesn't take those grants back."* The default grants include `select`, `insert`, `update`, `delete`, `truncate`, `references`, `trigger` (and `maintain` on PG17) | RLS, "Grants and policies" |
+| `revoke all … from anon, authenticated` | *"Adding policies doesn't take those grants back."* The default grants include `select`, `insert`, `update`, `delete`, `truncate`, `references`, `trigger` (and `maintain` on PG17). RLS doesn't apply to `TRUNCATE`, and `anon` would keep `SELECT` | RLS, "Grants and policies" |
 | Only a `select` grant and policy | Without an update policy, RLS blocks updates. Without an update **grant**, the update fails earlier with `42501` (*"A missing grant raises a `42501` error before any policy runs"*) | RLS |
-| `revoke all … from service_role` (FoodAI rule) | `service_role` bypasses RLS but **not grants** (*"A missing grant returns a permission error, including for `service_role`"*). So even a leaked secret key can't change a role through the Data API (observed, T10) | [api-keys](https://supabase.com/docs/guides/getting-started/api-keys) |
+| [Δ1] `revoke all … from service_role` (FoodAI rule) | `service_role` bypasses RLS but **not grants** (*"A missing grant returns a permission error, including for `service_role`"*). So even a leaked secret key can't change a role through the Data API (observed, T10) | [api-keys](https://supabase.com/docs/guides/getting-started/api-keys) |
 | Signup trigger `security definer set search_path = ''` | Matches the docs' pattern; the trigger writes as the owner because the table has no insert grant. The docs warn *"If the trigger fails, it could block signups, so test your code thoroughly."* | [managing-user-data](https://supabase.com/docs/guides/auth/managing-user-data) |
-| Trigger functions in `private` (FoodAI rule) | *"A `security definer` function in an exposed schema is callable over the Data API with the creator's privileges. Never create one in a schema listed under "Exposed schemas""* | RLS, "Use security definer functions" |
+| `revoke execute` on both trigger functions | *"A `security definer` function in an exposed schema is callable over the Data API with the creator's privileges."* The functions stay in `public` to match the tested migration, so execute is revoked from `public`, `anon`, `authenticated` and `service_role` (observed T8). Moving them to an unexposed `private` schema is a stronger option, noted only | RLS, "Use security definer functions" |
 | The signup trigger ignores metadata | The docs' example copies `raw_user_meta_data` into the profile. We don't, because users control that field (R3) | managing-user-data |
 | Guard is `security invoker` | Inside a `security definer` function `current_user` is the owner, so the check would always pass. We tested that variant and it failed open (observed, W1) | §7.6.3 |
-| Guard allows only `postgres` | Stricter than D8's wording ("raise if `anon` or `authenticated`"). It also blocks `service_role` and any future role, so it still meets D8 | FoodAI rule |
+| Guard blocks `anon`, `authenticated` **and `service_role`** | Covers every role the Data API switches to. An allow-list (`current_user <> 'postgres'`) would be stricter. It's optional because it depends on the role the SQL Editor uses (⚠️) | FoodAI rule, same as the tested migration |
+| [Δ2] Guard also runs **before insert** | With table grants, `service_role` could delete a row and insert it again as `super_admin`, and an update-only guard never fires (observed T16 on the tested migration as written) | FoodAI rule |
+| Guard blocks `id` changes | The row can't be moved to another user | tested migration |
 | Guard stamps `role_updated_at` | Every role change leaves a timestamp, even if the person running the SQL forgets to set it (D10 audit) | FoodAI rule |
 | `check (role in (...))` | Typos such as `'admin'` fail instead of creating a role nothing understands | FoodAI rule |
 
-### 7.6.2 Review findings on D8's wording
+### 7.6.2 Review findings on D8's wording and the tested migration
 
-| Sev | Finding | Fix (applied in the SQL above) |
+| Sev | Finding | Fix |
 |---|---|---|
-| should fix | D8 says `revoke insert, update, delete … from anon, authenticated`. That leaves `TRUNCATE`, `REFERENCES` and `TRIGGER`. A signed-in role could truncate `profiles`, which wipes every role including the admin's (observed, W2). PostgREST doesn't expose `TRUNCATE` ⚠️, so this is defence in depth, but it costs nothing | `revoke all`, then `grant select` |
-| should fix | D8 doesn't say how the guard runs. As `security definer` it fails open (observed, W1) | `security invoker`; checker rule `GUARD_NOT_DEFINER` |
-| should fix | D8 leaves `service_role` grants in place | Revoke them. This is a second barrier against T7 |
-| note | The trigger function's schema isn't specified | `private`, not exposed, with execute revoked |
+| should fix | D8 says `revoke insert, update, delete … from anon, authenticated`. That leaves `TRUNCATE` (RLS doesn't apply to it), `REFERENCES`, `TRIGGER`, and `SELECT` for `anon`. A signed-in role could truncate `profiles`, which wipes every role including the admin's (observed W2; the supabase-auth-engineer reached the same result on PostgreSQL 16). PostgREST doesn't expose `TRUNCATE` ⚠️, so this is defence in depth, but it costs nothing | `revoke all`, then `grant select` (already in the tested migration) |
+| should fix | D8 doesn't say how the guard runs. As `security definer` it fails open (observed W1) | `security invoker` (already in the tested migration); checker rule `GUARD_NOT_DEFINER` |
+| should fix | **[Δ1]** The tested migration leaves `service_role` grants on `profiles`. **[Δ2]** Its guard is `before update` only. Together they let a leaked secret key delete a profile and re-insert it as `super_admin` (observed T16 against `knowledge/supabase-auth-engineer/examples/01-profiles-rls.sql`). Low likelihood (D9: no secret key exists), high impact | Add `service_role` to `revoke all`, make the guard `before insert or update` with an insert branch, and revoke execute on the guard. Checker rules `REVOKE_SERVICE_ROLE`, `SERVICE_ROLE_INSERT_PATH`. Iris |
+| note | Trigger functions are in `public` | Acceptable with execute revoked (T8). An unexposed `private` schema is optional hardening |
 
 The lead should confirm these as refinements of D8, not changes to it. They only remove privileges.
 
@@ -262,7 +267,7 @@ We ran these on a throwaway **vanilla PostgreSQL 16.15**. Small stand-ins played
 | T5 | `insert` a new profile with `super_admin`, and an upsert `on conflict do update` | denied | `permission denied` ✔ (both) |
 | T6 | `delete` own row (to re-insert it later) | denied | `permission denied` ✔ |
 | T7 | `truncate profiles` | denied | `permission denied` ✔ |
-| T8 | Call `private.guard_profile_role()` / `private.handle_new_user()` directly | denied | `permission denied for schema private` ✔ |
+| T8 | Call `public.profiles_guard_role()` / `public.handle_new_user()` directly | denied | `permission denied for function` ✔ |
 | T9 | `select` as `anon` | denied | `permission denied` ✔ |
 | T10 | `update … role` as `service_role` (a leaked secret key) | denied | `permission denied` ✔ |
 | T11 | A later migration wrongly grants `update` and adds an update-own policy, then self-promotion is tried | guard raises | `profiles.role is changed only by the project owner` ✔ |
@@ -270,10 +275,12 @@ We ran these on a throwaway **vanilla PostgreSQL 16.15**. Small stand-ins played
 | T13 | Demotion as `postgres` without setting `role_updated_at` | auto-stamped | ✔ |
 | T14 | `role = 'admin'` | check violation | ✔ |
 | T15 | Delete the auth user | profile cascades away | ✔ |
+| T16 | `service_role` (leaked secret key): delete own profile, re-insert as `super_admin` | denied | `permission denied` ✔ (on the tested migration as written: **succeeded** ✘, hence [Δ1]/[Δ2]) |
+| T17 | Same, after a mistaken `grant insert … to service_role` | guard raises | `role changes are only allowed…` ✔ ([Δ2]) |
 | W1 | **Counterfactual:** guard as `security definer` plus a mistaken update grant | (shows the risk) | self-promotion **succeeded** ✘ |
 | W2 | **Counterfactual:** D8-literal revoke list, `truncate` as `authenticated` | (shows the risk) | table **emptied** ✘ |
 
-The trigger fired for `supabase_auth_admin` even though that role has no `USAGE` on `private` (observed, T1). ⚠️ Confirm under `supabase start` that sign-up still works with the functions in `private`.
+The signup trigger fired for `supabase_auth_admin` with execute revoked from client roles (observed, T1). ⚠️ Confirm under `supabase start` that sign-up still works, because Supabase's real role setup differs from our stand-ins.
 
 ---
 
@@ -283,8 +290,8 @@ The trigger fired for `supabase_auth_admin` even though that role has no `USAGE`
 
 | Call | What it does (source) | FoodAI use |
 |---|---|---|
-| `auth.getUser(jwt)` | *"performs a network request to the Supabase Auth server, so the returned value is authentic and can be used to base authorization rules on."* *"Should always be used when checking for user authorization on the server."* | **All console functions** (`requireRole`) |
-| `auth.getClaims()` | Verifies the JWT against the project's JWKS. *"If your project is using asymmetric JWT signing keys, then the verification is done locally usually without a network request"*. With a symmetric secret, *"it always sends a request similar to `getUser()`"* | Allowed for `/api/meals/*` (`requireUser`) because of volume. Requires asymmetric signing keys. ⚠️ The downloaded reference shows only the no-argument form; check that the pinned supabase-js version accepts a token argument (`getClaims(jwt)`) before relying on it |
+| `auth.getUser(jwt)` | *"performs a network request to the Supabase Auth server, so the returned value is authentic and can be used to base authorization rules on."* *"Should always be used when checking for user authorization on the server."* | Console functions (`requireRole`). Under proposed P1, only the state-changing ones. **Rate limit:** `/auth/v1/user` is in Supabase's per-IP bucket, *"30 requests per 5 minutes, with bursts up to 30 requests"* ([rate-limits](https://supabase.com/docs/guides/auth/rate-limits)). All function calls leave from Netlify's IPs, so they share it. P1 and the phase 0 spike in doc 06 handle this. Don't add more `getUser` calls without checking P1 |
+| `auth.getClaims()` | Verifies the JWT against the project's JWKS. *"If your project is using asymmetric JWT signing keys, then the verification is done locally usually without a network request"*. With a symmetric secret, *"it always sends a request similar to `getUser()`"* Allowed for `/api/meals/*` (`requireUser`) because of volume. **Proposed P1** ([decisions.md](decisions.md), not yet accepted) also allows it for the console **GETs** (`/api/agents`, `/api/jobs/:id`, `/api/proposals/:id`), and keeps `getUser` on the state-changing console calls (chat, jobs, approve, reject). The role read stays on every request. Requires asymmetric signing keys. ⚠️ The downloaded reference shows only the no-argument form; check that the pinned supabase-js version accepts a token argument (`getClaims(jwt)`) before relying on it |
 | `auth.getSession()` | *"the user object returned by this function **must not be trusted**"* when storage is insecure; *"`getSession` is insecure on the server."* | **Never** on the server |
 | `user.user_metadata`, `app_metadata`, any JWT claim other than `sub`/`role`/`is_anonymous`/`exp` | Users can edit `user_metadata` (R3). FoodAI rule: we don't authorize on `app_metadata` either | **Never** for authorization |
 
@@ -302,7 +309,7 @@ console function:                         recipe function:
    X-Requested-With guard fails → 403
 4. Authorization header missing, not      2. same → 401
    "Bearer <one token>", or > 4 KB → 401
-5. getUser(token) error / no user → 401   3. getClaims(token) error → 401
+5. getUser(token)* error / no user → 401  3. getClaims(token) error → 401
 6. user is anonymous → 401                4. is_anonymous or role ≠ 'authenticated' → 401
 7. select role from profiles where id =   (no role read: any signed-in user, D11)
    user.id, with the USER's token:
@@ -310,6 +317,8 @@ console function:                         recipe function:
    - no row → 403
    - role ≠ 'super_admin' → 403
 8. validate input, then act
+
+* state-changing calls: getUser. Console GETs: getClaims if proposed P1 is accepted.
 ```
 
 * **401 vs 403:** 401 means "we don't know who you are": the token is missing, malformed, invalid, expired or anonymous. Send `WWW-Authenticate: Bearer`. 403 means "we know who you are, and you may not do this". The browser treats 401 as "sign in again" and 403 as "not allowed". Never retry a 403 with a refreshed token in a loop.
@@ -358,7 +367,9 @@ Nothing here needs a secret key, a function, an Edge Function or an RPC. None ex
 | E4 | `signUp({ options: { data: { role: 'super_admin' } } })` | The trigger inserts the literal `'user'` and never reads metadata (T1). Functions never read metadata (R3) |
 | E5 | `updateUser({ data: { role: 'super_admin' } })` (user_metadata) | Same as E4. `user_metadata` is ignored everywhere. Checker rule `NO_METADATA` |
 | E6 | Set `app_metadata.role` | Users can't. The docs say `raw_app_meta_data` *"cannot be updated by the user"* ([RLS, `auth.jwt()`](https://supabase.com/docs/guides/database/postgres/row-level-security)). It needs a secret key, which doesn't exist, and FoodAI never reads it anyway |
-| E7 | `POST /rest/v1/rpc/<function>` | No `security definer` functions in exposed schemas. Trigger functions are in `private` with execute revoked (T8). Checker rule `NO_PUBLIC_DEFINER` |
+| E7 | `POST /rest/v1/rpc/<function>` | No callable `security definer` functions: the two trigger functions have execute revoked from `public`, `anon`, `authenticated`, `service_role` (T8), and trigger functions are only meant to run as triggers. Checker rule `NO_PUBLIC_DEFINER` |
+| E7b | `TRUNCATE public.profiles` (wipes everyone's role, including the admin's) | `revoke all` removes the `TRUNCATE` grant. RLS doesn't cover it (T7, W2) |
+| E7c | With a leaked secret key: delete a profile, then insert it as `super_admin` | No `service_role` grants [Δ1] → guard on insert [Δ2] (T16, T17). The real control is that no secret key exists (R5) |
 | E8 | GraphQL (`/graphql/v1`) mutations | ⚠️ Not tested. pg_graphql is expected to follow the same grants and RLS, and there are no write grants. Disable the GraphQL extension if unused (§7.9.1) |
 | E9 | Forge a JWT with `role: service_role` or `user_role: super_admin`, `alg: none`, or HS256 signed with the public key | `getUser` checks with the Auth server. `getClaims` checks the signature against JWKS. PostgREST verifies too. FoodAI never reads roles from claims (R4). We never write our own JWT checks ([JWTs](https://supabase.com/docs/guides/auth/jwts): *"avoid implementing the algorithms yourself"*) |
 | E10 | Send `X-Role: super_admin`, or `role` in a request body or query, to a function | Functions get identity only from the verified token and the role only from `profiles` |
@@ -384,7 +395,7 @@ Nothing here needs a secret key, a function, an Edge Function or an RPC. None ex
   select id, role, role_updated_at from public.profiles where role = 'super_admin';
   ```
   The count and UUIDs must match the ops log. Also check that Settings → API Keys lists **no secret keys** and that legacy keys are **disabled** (§7.10), and run Security Advisor.
-* **Rotation of the lead's own credentials:** change the password (the sessions doc says a session ends when *"The user changes their password or performs a security sensitive action"*), then use `signOut({ scope: 'global' })` to end sessions on every device.
+* **Rotation of the lead's own credentials:** change the password (the sessions doc says a session ends when *"The user changes their password or performs a security sensitive action"*), then use `signOut({ scope: 'global' })` to end sessions on every device. supabase-js defaults to `'global'`. The app's normal **Sign out** button should pass `{ scope: 'local' }` so it signs out only this device. Use global on purpose, here and in I1.
 
 ---
 
@@ -407,10 +418,10 @@ Nothing here needs a secret key, a function, an Edge Function or an RPC. None ex
 | ☐ | Settings → **API Keys** | One publishable key. **No secret keys** (delete any that exist; ⚠️ new projects may come with a `default` secret key). Legacy `anon`/`service_role` keys **disabled** | [api-keys](https://supabase.com/docs/guides/getting-started/api-keys): legacy keys *"stay valid until you disable them"*; [rotate-leaked-api-keys](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) |
 | ☐ | Sessions → access token expiry | 3600 s (default) | §7.7.2 |
 | ☐ | Refresh token reuse detection | Leave on (default) | sessions: disabling it *"is generally not recommended"* |
-| ☐ | Rate limits | Keep the defaults or tighten them. Sign-ups/sign-ins: *"30 requests per 5 minutes"* per IP. Token endpoint: *"150 requests per 5 minutes"* per IP | [rate-limits](https://supabase.com/docs/guides/auth/rate-limits) |
+| ☐ | Rate limits | Keep the defaults or tighten them. Our functions' `getUser` calls share one per-IP bucket (proposed P1, §7.7.1). Sign-ups/sign-ins: *"30 requests per 5 minutes"* per IP. Token endpoint: *"150 requests per 5 minutes"* per IP | [rate-limits](https://supabase.com/docs/guides/auth/rate-limits) |
 | ☐ | Emails → SMTP | Custom SMTP before launch. The built-in provider sends *"2 emails per hour"*, so sign-up and reset will stall. The SMTP password is stored only in Supabase | rate-limits; production checklist |
 | ☐ | CAPTCHA on sign-up/sign-in/reset | Follow-up ⚠️ | production checklist, "Abuse prevention" |
-| ☐ | API settings → Exposed schemas | `public` (and `graphql_public` if GraphQL is kept). **Never `private`** | RLS, "Use security definer functions" |
+| ☐ | API settings → Exposed schemas | `public` (and `graphql_public` if GraphQL is kept). Don't add other schemas | RLS, "Use security definer functions" |
 | ☐ | GraphQL extension | Disable if unused ⚠️ | E8 |
 | ☐ | Realtime publication | `profiles` **not** in `supabase_realtime` | security checklist, Database |
 | ☐ | Integrations → GitHub "Deploy to production" | **Off.** The production checklist recommends turning it on; FoodAI deliberately doesn't, so migrations stay a manual, human step (D10, E15) | production checklist, Deployment |
@@ -542,9 +553,9 @@ Do the first step in every playbook within minutes. It works because roles are r
 
 | ID | Sev | Finding | Fix / owner |
 |---|---|---|---|
-| F1 | should fix | D8's revoke list leaves `TRUNCATE`/`REFERENCES`/`TRIGGER` (observed W2) | `revoke all` + `grant select` (§7.6). Iris, in the migration |
-| F2 | should fix | The guard trigger fails open if written as `security definer` (observed W1) | `security invoker`, allow only `postgres` (§7.6). Iris |
-| F3 | should fix | `service_role` keeps grants on `profiles` | Revoke (§7.6). Iris |
+| F1 | should fix → done | D8's revoke list leaves `TRUNCATE`/`REFERENCES`/`TRIGGER`/anon `SELECT` (observed W2) | `revoke all` + `grant select`. Already in the tested migration |
+| F2 | should fix → done | The guard trigger fails open if written as `security definer` (observed W1) | `security invoker`. Already in the tested migration |
+| F3 | should fix | The tested migration keeps `service_role` grants, and its guard is update-only. Delete + re-insert as `super_admin` works with a leaked secret key (observed T16) | [Δ1] + [Δ2] (§7.6.2). Iris, in `01-profiles-rls.sql` and the migration |
 | F4 | **blocking before launch** ⚠️ | `public/**` is agent-writable, so `public/_redirects` and `public/_headers` are too. If Netlify reads these files from the publish directory, as we recall (⚠️ not verified this session; docs.netlify.com was unreachable), an approved proposal could reroute `/auth/callback` or `/api/*`, or add or change headers | Add `public/_redirects`, `public/_headers` (and `**/_redirects`, `**/_headers`) to `WRITE_DENY`. Needs a lead decision. Rowan + Argus |
 | F5 | **blocking before launch: decision needed** | Same-origin, agent-writable JS can read the super_admin session from `localStorage` and call approve (T5, E17). The deny list on auth/console paths doesn't isolate the token | Choose one: (a) serve the console from a **separate origin** whose files are all deny-listed (e.g. a second Netlify site, still within D1 ⚠️ D4 limits); (b) make the diff view flag risky patterns (`localStorage`, `sb-`, `/api/proposals`, `location=`, new `<script>`), require MFA `aal2` (F13), and limit approvals to 1/min; (c) accept the risk, document it, and rely on human review. Vera + lead |
 | F6 | should fix | New projects may have a default secret key and enabled legacy keys ⚠️ | Delete the secret keys, disable legacy keys, revoke the legacy JWT secret (§7.9.1). Lead |
@@ -555,4 +566,5 @@ Do the first step in every playbook within minutes. It works because roles are r
 | F11 | **blocking before launch** (carried) | Free plan has no env scopes, so agent-writable `src/`/`tests/` could run during a build with secrets | Unchanged open item. Vera + Nell |
 | F12 | note | Built-in email sends 2 emails/hour | Custom SMTP before launch. Lead |
 | F13 | follow-up ⚠️ | No app-level MFA for super_admin | Require `aal2` in `requireRole`. Iris + Argus |
-| F14 | note | `getClaims(token)` argument form isn't in the downloaded reference ⚠️ | Check against the pinned supabase-js version; otherwise use `getUser` for recipes too. Iris |
+| F14 | note | `getClaims(token)` argument form isn't in the downloaded reference ⚠️ | Check against the pinned supabase-js version. Iris |
+| F15 | note | `getUser` calls from Netlify share one Supabase per-IP bucket (30 per 5 min) | Proposed P1 + phase 0 spike (decisions.md, doc 06). Security view: P1 is acceptable, because the role is still read on every request and every state-changing call still uses `getUser` |

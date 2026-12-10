@@ -1,27 +1,53 @@
 # FoodAI security review checklist
 
-Derived from the OWASP and GitHub notes in this folder and `docs/04-agent-console.md` §4.5. Use it on every function, config or console change.
+Derived from the OWASP, GitHub and Supabase notes in this folder, `docs/04-agent-console.md` §4.5 and `docs/07-authentication-and-roles.md` (D7–D11). Use it on every function, config, migration or console change. Updated 2026-12-10. The console password gate, the session cookie and the login lockout are gone (D7).
 
-## Every console endpoint (`/api/agents*`, `/api/jobs*`, `/api/proposals*`)
-- [ ] Calls `requireSession()` first; 401 otherwise (no client-side-only checks).
-- [ ] State-changing methods pass the CSRF guard (Sec-Fetch-Site, Origin, `X-Requested-With`).
+## Every protected function (`netlify/functions/**`)
+- [ ] Console routes (`/api/agents*`, `/api/jobs*`, `/api/proposals*`) return `404` outside the production deploy context, **before** any other check.
+- [ ] Bearer token required. Missing, malformed, invalid, expired or anonymous → `401` with a generic body.
+- [ ] Verification: `auth.getUser(token)` on state-changing console calls. `auth.getClaims(token)` only on `/api/meals/*`, plus the console GETs if proposed P1 is accepted. **Never** `getSession()` on the server.
+- [ ] Role read from `public.profiles` **with the user's own token** on **every** request. No row or wrong role → `403`. Supabase error → `503`, never `200`. No role cache across requests.
+- [ ] No authorization from `user_metadata`, `app_metadata`, JWT custom claims, or request headers, bodies or query naming a role. The JWT `role` claim is the Postgres role, not ours.
+- [ ] Supabase client is created per request, with the publishable key, `persistSession: false`, `autoRefreshToken: false`.
+- [ ] Approve re-checks the role with the **approver's** token. Nothing is trusted from when the job was created.
+- [ ] State-changing console methods pass the Origin guard (Sec-Fetch-Site, Origin, `X-Requested-With`).
 - [ ] Inputs validated with explicit size limits.
-- [ ] Errors are generic codes; no upstream bodies, stack traces or env values.
-- [ ] Counted by the per-session and daily Blobs limits.
+- [ ] Errors are generic codes. No upstream bodies, stack traces, env values, tokens or emails (log the user id).
+- [ ] Counted by the per-user and daily Blobs limits. `agent-chat` has the Netlify `rateLimit` rule.
 
-## Login
-- [ ] scrypt N=2^17,r=8,p=1 + `timingSafeEqual`.
-- [ ] Netlify `rateLimit` 5/min/IP + Blobs lockout after 10 failures.
-- [ ] Fresh `sid` per login, `__Host-` cookie, `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`.
+## Database (`supabase/migrations/**`, Iris owns, Argus reviews)
+- [ ] `node knowledge/security-expert/examples/01-role-escalation-checklist.mjs <migrations…>` reports nothing blocking.
+- [ ] `profiles`: RLS on. `revoke all` from `anon`, `authenticated`, `service_role`. Only `grant select` to `authenticated`.
+- [ ] Exactly one policy: `for select to authenticated using ((select auth.uid()) = id)`. No insert/update/delete/all policies, no `using (true)`, no `auth.uid() is null` branch.
+- [ ] Signup trigger inserts the literal `'user'` and never reads `raw_user_meta_data`/`raw_app_meta_data`. It is `security definer set search_path = ''`, with execute revoked from client roles.
+- [ ] Guard trigger: `before insert or update`, **`security invoker`**. It blocks `anon`/`authenticated`/`service_role` role changes and `id` changes, and stamps `role_updated_at`.
+- [ ] No role promotion in any migration (D10 is Dashboard-only). No `bypassrls`. No `security definer` function in an exposed schema with execute left to client roles.
+- [ ] pgTAP tests cover the attack table in docs/07 §7.6.3 and pass under `supabase start`.
+
+## Supabase project and accounts (lead, docs/07 §7.9)
+- [ ] Site URL = production. Redirect URLs exact (`/auth/callback`, `/auth/reset`), plus `localhost:8888/**` for dev only. **No `netlify.app` wildcard.**
+- [ ] Confirm email on. Secure email change on. Anonymous sign-ins off. OTP/link expiry ≤ 3600 s.
+- [ ] Asymmetric JWT signing keys in use. Legacy JWT secret revoked.
+- [ ] Settings → API Keys: **no secret keys**, legacy `anon`/`service_role` disabled.
+- [ ] Exposed schemas: `public` only (plus `graphql_public` if used). `profiles` not in the Realtime publication. GitHub auto-deploy of migrations off.
+- [ ] Google: Web client. Redirect URI = `https://<ref>.supabase.co/auth/v1/callback`. Client secret only in the Supabase Dashboard. Scopes `openid email profile`.
+- [ ] MFA on the lead's Supabase, GitHub, Google and email accounts. App-level `aal2` for super_admin is a follow-up ⚠️.
+- [ ] Monthly: super_admin list matches the ops log. API Keys page clean. Security Advisor clean.
 
 ## Agent changes
-- [ ] Allow/deny list enforced in `propose_change` and again in approve.
+- [ ] Allow/deny list enforced in `propose_change` and again in approve. The deny list includes the D7 additions: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`.
+- [ ] ⚠️ Open: `public/_redirects` / `public/_headers` (docs/07 F4). Same-origin JS can reach the admin session (F5).
 - [ ] Diff computed server-side from the base commit.
-- [ ] Stale proposals refused; ref update uses `force: false`.
+- [ ] Stale proposals refused. Ref update uses `force: false`.
+- [ ] Role SQL is never copied from agent output (docs/07 E16).
 
 ## Browser
-- [ ] CSP: `default-src 'self'; connect-src 'self'; img-src 'self' https://www.themealdb.com; frame-ancestors 'none'` (set by Netlify headers for static files, by the function itself for function responses — Netlify custom headers don't apply to functions).
-- [ ] No `innerHTML` with API or model text; use `textContent`.
+- [ ] supabase-js vendored and pinned in `public/vendor/`, `flowType: 'pkce'`. No CDN at runtime.
+- [ ] CSP: `default-src 'self'; script-src 'self'; connect-src 'self' https://<ref>.supabase.co; img-src 'self' https://www.themealdb.com data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Set by Netlify headers for static files and by the function itself for function responses, because Netlify custom headers don't apply to functions.
+- [ ] No `innerHTML` with API, model or user text. Use `textContent`.
+- [ ] The Agents page hides for non-admins (UX only). The functions are the gate.
+- [ ] Sign out button uses `signOut({ scope: 'local' })`. `'global'` is for incident response.
 
 ## Secrets
-- [ ] Names only in code/docs; leak-scan test passes; Netlify secret scanning on.
+- [ ] Names only in code and docs. `node knowledge/security-expert/examples/03-secret-leak-scan.mjs <dirs>` is clean (no `sb_secret_` keys, `service_role` JWTs, tokens or forbidden env names in code). Netlify secret scanning on.
+- [ ] Only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as Supabase env names. `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` removed.

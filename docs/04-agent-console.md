@@ -166,13 +166,13 @@ The console's own password gate (`/api/auth/login`, `/api/auth/logout`, `CONSOLE
 * **Every** console function (`agents`, `agent-chat`, `jobs-*`, `proposals`) checks, in this order (D9; doc 07 §7.7.2):
   1. Not the production deploy context → `404`.
   2. State-changing request fails the Origin / `Sec-Fetch-Site` / `X-Requested-With: fetch` guard → `403`.
-  3. Bearer token missing or malformed, `auth.getUser(token)` fails, or the user is anonymous → `401`.
+  3. Bearer token missing or malformed, token verification fails, or the user is anonymous → `401`. Verification is `auth.getUser(token)`. Proposed **P1** ([decisions.md](decisions.md)) keeps `getUser` for chat, jobs, approve and reject, and uses `getClaims(token)` for the console GETs, because `getUser` calls share Supabase's per-IP limit (*"30 requests per 5 minutes"*).
   4. `select role from public.profiles where id = <user id>`, read through PostgREST **with the user's own token** (RLS lets users read only their own row). No row, or role ≠ `super_admin` → `403`. Supabase unreachable → `503`. Never `200`.
   5. The role is **never cached** across requests, so demoting an admin takes effect on their next request.
 * **Shared code:** `netlify/functions/_lib/auth.ts` exports `requireUser(req)` (recipe routes, D11) and `requireRole(req, 'super_admin')` (console). It is deny-listed for agents.
 * **Never trusted:** `getSession()` on the server, `user_metadata`, `app_metadata`, JWT claims as a role, and request headers or bodies naming a role. Hiding the Agents page from non-admins is UX only; the functions are the gate.
 * **CSRF:** bearer tokens aren't sent automatically, so classic CSRF mostly disappears. The Origin guard stays as defence in depth. XSS is now the main token-theft risk, because supabase-js keeps the session in `localStorage` (doc 07 §7.11.1, open item F5).
-* **Sign-out** uses supabase-js `signOut()`. Removing an admin's access means a role change in SQL, not a secret rotation (doc 07 §7.8.3).
+* **Sign-out:** the Sign out button calls `signOut({ scope: 'local' })`. supabase-js defaults to `'global'`, which signs the user out on every device. `'global'` is for incident response only. Removing an admin's access means a role change in SQL, not a secret rotation (doc 07 §7.8.3).
 * **Brute force:** Supabase Auth applies its own per-IP rate limits to sign-up, sign-in, reset and token requests (doc 07 §7.9.1). The Netlify rule that guarded `/api/auth/login` now goes to `agent-chat` (§4.5.6).
 * **Who is super_admin:** only accounts the lead promotes by hand with SQL in the Supabase Dashboard (D10). No function, RPC, agent or client call can change a role, and FoodAI holds no Supabase secret key. Step by step, and every escalation path with what blocks it, is in doc 07 §7.8.
 * **Background job:** `jobs-run` gets no user token. It trusts the job record that `jobs-create` wrote after `requireRole`. **Approve re-checks the role with the approver's own token.**
