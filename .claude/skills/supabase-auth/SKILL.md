@@ -30,7 +30,7 @@ const supabase = createClient(supabaseUrl, publishableKey, {
 | Sign up | `auth.signUp({ email, password, options: { emailRedirectTo } })` | With **Confirm email** on, `user` is returned and `session` is null. For an existing confirmed user an obfuscated user or `User already registered` is returned: show one neutral message. |
 | Sign in | `auth.signInWithPassword({ email, password })` | The error does not distinguish "no account", "wrong password" and "social-only account": show one generic message. |
 | Sign in with Google | `auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })` | Redirects the browser to Google, then back to `redirectTo`. |
-| Sign out | `auth.signOut()` | Clears local storage and fires `SIGNED_OUT`. "There is no way to revoke a user's access token jwt until it expires." |
+| Sign out | `auth.signOut({ scope: 'local' })` | The default scope is `'global'` (all devices); the Sign out button uses `'local'`. Clears local storage and fires `SIGNED_OUT`. "There is no way to revoke a user's access token jwt until it expires." |
 | Forgot password | `auth.resetPasswordForEmail(email, { redirectTo })` | Only sends the link. A `PASSWORD_RECOVERY` event fires on return (`onAuthStateChange`). |
 | Set new password | `auth.updateUser({ password })` | User must be signed in (the recovery link signs them in). |
 - Password sign-up and sign-in guide: https://supabase.com/docs/guides/auth/passwords (⚠️ password strength settings not checked here; set them in the Dashboard).

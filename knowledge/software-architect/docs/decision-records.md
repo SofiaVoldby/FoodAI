@@ -9,7 +9,7 @@
 - Keep them in the repo next to the code, numbered, short (one or two pages).
 
 ## FoodAI conventions
-- Short decisions live as rows in `docs/decisions.md` (D1–D6). Longer ones get an ADR file in `docs/adr/NNNN-title.md` and a row linking to it.
+- Short decisions live as rows in `docs/decisions.md` (D1–D11, plus proposed P-rows). Longer ones get an ADR file in `docs/adr/NNNN-title.md` and a row linking to it.
 - Only the **project lead** accepts a decision. Agents write records with `Status: Proposed`.
 - Baseline (don't contradict without a new record): D1 static + Functions + Blobs, no other servers · D2 TheMealDB only · D3 Approve commits straight to `main` · D4 Netlify Free (2 rate-limit rules, no env scopes) · D5 fine-grained PAT, Contents R/W, this repo only · D6 `personality:` frontmatter.
 - Each record cites the official source for external facts and marks unknowns ⚠️.

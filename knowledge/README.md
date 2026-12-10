@@ -20,6 +20,7 @@ Each folder has:
 | [security-expert](security-expert/) | OWASP cheat sheets, OWASP LLM Top 10, GitHub fine-grained PAT docs | scrypt + signed session, CSRF guard, secret-leak scan |
 | [ui-designer-apple-liquid-glass](ui-designer-apple-liquid-glass/) (Sable) | Apple HIG (materials, colour, typography), WCAG 2.2 | contrast check of tokens, glass fallbacks E2E |
 | [ux-designer-apple-hig](ux-designer-apple-hig/) (Wren) | Apple HIG (searching, alerts, buttons, loading, accessibility) | state-copy linter |
+| [supabase-auth-engineer](supabase-auth-engineer/) (Iris) | Supabase Auth, supabase-js reference, Row Level Security, API keys, rate limits; Google sign-in and branding | RLS migration proven on a real PostgreSQL, `requireUser`/`requireRole` with real supabase-js, PKCE sign-in/reset/Google flows |
 | [qa-engineer](qa-engineer/) | Playwright docs, axe-core | Vitest unit tests, search E2E with mocks, axe scans |
 
 ## Run every example
@@ -27,14 +28,14 @@ Each folder has:
 No real keys or network are used: everything runs on fixtures, local mocks or a local server.
 
 ```bash
-npm i --no-save diff @anthropic-ai/sdk playwright @axe-core/playwright vitest
+npm i --no-save diff @anthropic-ai/sdk playwright @axe-core/playwright vitest @supabase/supabase-js
 ```
 
 ```bash
 bash knowledge/run-examples.sh
 ```
 
-Needs Node 22.18+ (runs `.mts` by type stripping), Python 3.11+ with PyYAML, and Chromium for Playwright. Last full run: 2026-12-03, all passed.
+Needs Node 22.18+ (runs `.mts` by type stripping), Python 3.11+ with PyYAML, Chromium for Playwright, and PostgreSQL server binaries for the RLS test. Last full run: 2026-12-03, all passed.
 
 ## Keeping it current
 When an agent is added or renamed, meta-agent creates its folder here in the same change (see `meta-agent/docs/foodai-team-sync-checklist.md`) and `meta-agent/examples/01-lint-team.py` checks it exists.

@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 // --- allow-lists (docs/04 §4.5.4). Write: must match WRITE_ALLOW and no WRITE_DENY (deny wins).
 // Read: WRITE_ALLOW plus a few config files the agent may look at but never edit; secrets never.
 const WRITE_ALLOW = [/^public\//, /^src\//, /^docs\//, /^tests\//];
-const WRITE_DENY = [/^\.claude\//, /^netlify\//, /^netlify\.toml$/, /^package(-lock)?\.json$/, /^scripts\//, /^\.github\//, /(^|\/)\.env/, /^public\/sw\.js$/];
+const WRITE_DENY = [/^\.claude\//, /^netlify\//, /^netlify\.toml$/, /^package(-lock)?\.json$/, /^scripts\//, /^\.github\//, /(^|\/)\.env/, /^public\/sw\.js$/,
+  /^supabase\//, /^public\/(auth|console|vendor)\//, /^public\/js\/(auth|console)\//]; // D7: auth, console UI and vendored libs
 const READ_ALLOW = [...WRITE_ALLOW, /^README\.md$/, /^netlify\.toml$/, /^package\.json$/];
 const READ_DENY = [/(^|\/)\.env/];
 export function checkPath(p, mode) {
@@ -109,7 +110,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     assert.deepEqual(mock.requests[0].body.tool_choice, { type: 'auto' });
     assert.equal(mock.requests[0].body.tools.every((t) => t.strict === true), true);
     for (const [p, mode, ok] of [['public/js/a.js', 'write', true], ['public/sw.js', 'write', false], ['.env', 'write', false], ['public/.env.local', 'write', false],
-                                 ['netlify.toml', 'read', true], ['netlify.toml', 'write', false], ['public//x.js', 'write', false], ['src/../netlify/x', 'write', false]])
+                                 ['netlify.toml', 'read', true], ['netlify.toml', 'write', false], ['public//x.js', 'write', false], ['src/../netlify/x', 'write', false],
+                                 ['supabase/migrations/0001_profiles.sql', 'write', false], ['public/auth/callback/index.html', 'write', false],
+                                 ['public/console/index.html', 'write', false], ['public/js/auth/session.js', 'write', false], ['public/vendor/supabase-js.mjs', 'write', false],
+                                 ['public/js/results.js', 'write', true]])
       assert.equal(checkPath(p, mode) === null, ok, `${mode} ${p}`);
     console.log('OK tool loop: deny-listed and traversal paths refused with is_error, diff computed server-side');
     console.log(result.diffs[0].patch.split('\n').filter((l) => /^[+-][^+-]/.test(l)).join('\n'));

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs every runnable worked example in knowledge/. Needs Node 22.18+ (runs .mts by type stripping),
 # Python 3.11+ with PyYAML, and these npm packages resolvable from here:
-#   npm i --no-save diff @anthropic-ai/sdk playwright @axe-core/playwright vitest
+#   npm i --no-save diff @anthropic-ai/sdk playwright @axe-core/playwright vitest @supabase/supabase-js
+# and PostgreSQL server binaries + psql for the RLS test (apt-get install -y postgresql).
 # No real keys or network: every example uses fixtures, local mocks or a local server.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -32,5 +33,8 @@ run node ui-designer-apple-liquid-glass/examples/02-glass-fallbacks.e2e.mjs
 run node ux-designer-apple-hig/examples/02-check-copy.mjs
 run node software-architect/examples/02-contract-check.mjs
 run node orchestrator/examples/03-check-plan.mjs
+run bash supabase-auth-engineer/examples/01-check-rls.sh
+run node supabase-auth-engineer/examples/02-require-role.mjs
+run node supabase-auth-engineer/examples/03-auth-client-flows.mjs
 run python3 meta-agent/examples/01-lint-team.py "$REPO"
 echo "ALL EXAMPLES PASSED"

@@ -13,7 +13,7 @@ Source: MDN "Caching" + Service Worker API (docs/02 §2.4)
 | `/api/meals/categories`, `/list` | stale-while-revalidate | `lists-v1` |
 | `/api/meals/filter`, `/search` | network-first → cache → offline JSON error | `queries-v1` (~50 entries) |
 | TheMealDB images | cache-first, ~60 entry cap | `images-v1` |
-| `/api/agents*`, `/api/jobs*`, `/api/proposals*`, `/api/auth*`, any non-GET | **network only, never cached** | — |
+| `/api/agents*`, `/api/jobs*`, `/api/proposals*`, cross-origin Supabase calls, any non-GET | **network only, never cached** | — |
 
 - Bump `shell-vN` each deploy and delete old caches in `activate`. The waiting worker triggers an "Update available, reload" toast (`role="status"`).
 - Saved (⭐) recipes are pinned and never evicted by caps.
