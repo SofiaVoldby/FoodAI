@@ -1,4 +1,6 @@
 # Worked example: FoodAI netlify.toml. Env vars are NOT set here (functions can't read them from this file).
+# SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY are set in the Netlify UI. No Supabase secret key exists anywhere (D9).
+# abcdefghijklmnop is a placeholder project ref.
 [build]
   publish = "public"
   command = "node scripts/build-agents-manifest.mjs"
@@ -10,7 +12,7 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; img-src 'self' https://www.themealdb.com data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; img-src 'self' https://www.themealdb.com data:; connect-src 'self' https://abcdefghijklmnop.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Content-Type-Options = "nosniff"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"

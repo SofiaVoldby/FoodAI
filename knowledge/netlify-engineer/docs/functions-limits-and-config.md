@@ -47,10 +47,19 @@ export const config: Config = {
 
 ## FoodAI functions
 
-| File | Path | Mode |
-|---|---|---|
-| `meals.mts` | `/api/meals/:route` | sync, rate-limited (rule 1) |
-| `auth-login.mts` | `/api/auth/login` | sync, rate-limited (rule 2) |
-| `agent-chat.mts` | `/api/agents/:name/chat` | streaming |
-| `jobs-run.mts` | `/api/internal/jobs-run` | background, needs `JOB_INVOKE_SECRET` |
-| others | `/api/agents`, `/api/jobs*`, `/api/proposals*` | sync |
+Every protected function checks the bearer token **and** the role on each request (D9): `Authorization: Bearer <access_token>` → 401 if missing/invalid, 403 if the role is wrong. Console functions also return 404 unless `context.deploy.context === "production"`.
+
+| File | Path | Mode | Role required |
+|---|---|---|---|
+| `config.mts` | `GET /api/config` | sync | **public** (returns `{ supabaseUrl, supabasePublishableKey }` from env) |
+| `meals.mts` | `/api/meals/:route` | sync, rate-limited (rule 1: 60/60 s) | any signed-in user (`user` or `super_admin`, D11) |
+| `agents.mts` | `/api/agents` | sync | `super_admin` |
+| `agent-chat.mts` | `/api/agents/:name/chat` | streaming, rate-limited (rule 2: 10/60 s) | `super_admin` |
+| `jobs-create.mts`, `jobs-status.mts` | `/api/jobs*` | sync | `super_admin` |
+| `jobs-run.mts` | `/api/internal/jobs-run` | background | no user: needs `JOB_INVOKE_SECRET` |
+| `proposals.mts` | `/api/proposals*` | sync | `super_admin` (Approve) |
+
+- `auth-login.mts` and `auth-logout.mts` no longer exist (D7): Supabase Auth handles sign-in; the browser talks to `https://<project-ref>.supabase.co` directly.
+- `config.mts` sets `cache-control: public, max-age=300` (⚠️ lead may tune); it carries no secret.
+- Authenticated responses use `cache-control: private` or `no-store`, never `public` (a shared cache could serve them without the auth check). ⚠️ Edge caching of function responses is unverified.
+- Shared code: `_lib/auth.ts` (`requireUser`, `requireRole`) owned by supabase-auth-engineer. Only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are read.

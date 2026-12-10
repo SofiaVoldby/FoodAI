@@ -20,7 +20,7 @@ const { blobs } = await jobs.list({ prefix: "job/" });
 ## Consistency
 
 - Default is **eventual**: *"Updates and deletions are guaranteed to be propagated to all edge locations within 60 seconds."*
-- **Strong** consistency per store or per read, *"with the cost of slower reads"*. FoodAI uses strong for `jobs`, `proposals`, `usage`, `auth` — anything that drives a decision.
+- **Strong** consistency per store or per read, *"with the cost of slower reads"*. FoodAI uses strong for `jobs`, `proposals`, `usage` — anything that drives a decision.
 
 ## Conditional writes
 
@@ -44,6 +44,7 @@ const { blobs } = await jobs.list({ prefix: "job/" });
 | `jobs` | `job/{id}` | `{status, agent, promptRef, progress[], attempt, proposalId?}` |
 | `proposals` | `proposal/{id}` | `{status, baseSha, files[], diffs[], summary}` |
 | `usage` | `day/{YYYY-MM-DD}`, `session/{sid}/{window}` | counters |
-| `auth` | `fail/{sha256(ip)}` | `{count, lockedUntil}` |
+
+`auth` (login-attempt lockouts) was removed with the console password gate (D7); Supabase rate-limits sign-in itself.
 
 Retention: delete jobs/proposals older than 30 days (scheduled function, 30 s limit).
