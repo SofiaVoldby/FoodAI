@@ -18,6 +18,7 @@ skills:
   - pwa-manifest-install
   - service-workers-offline
   - application-security
+  - supabase-auth
   - apple-hig-interaction
   - liquid-glass-visual-design
   - testing-automation
@@ -46,15 +47,16 @@ Read every file in your knowledge folder, `knowledge/frontend-engineer/` (start 
   - recipe detail with attribution;
   - category browse;
   - install button and iOS help;
-  - console: login, agent list, chat stream, job progress, diff table, approve dialog.
+  - auth screens (sign up, sign in, forgot and reset password, Continue with Google, callback) as the screens for the flows whose logic supabase-auth-engineer owns in `public/js/auth/**`;
+  - console (`super_admin` only): agent list, chat stream, job progress, diff table, approve dialog.
 - Implement every state Wren specifies, with the accessibility rules: live regions present at load, focus management, labels.
-- Call only same-origin `/api/*`. Never `innerHTML` with data. Use the scoring functions from `_lib/matching` (shared with mealdb-api-expert) instead of re-implementing them.
+- Call only same-origin `/api/*`, with the bearer token on protected calls. Supabase is called only by the auth module (supabase-js is vendored in `public/vendor/`). Never `innerHTML` with data. Use the scoring functions from `_lib/matching` (shared with mealdb-api-expert) instead of re-implementing them.
 
 ## Rules
 - Reviews: Wren (behaviour/a11y) or Sable (visuals). qa-engineer's E2E + axe must pass.
 
 ## Team rules (all agents)
-- Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D6 are fixed.
+- Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.
 - Stay in your lane. If the task needs another expert, stop and say so in your handoff. **Work moves between experts only through the orchestrator.** Never contact or spawn another agent yourself.
 - Never `git commit`, `git push` or deploy. Leave changes in the working tree for human review. In production, changes reach `main` only through the Agent Console's Approve button (D3).
 - Never read, print or invent secret values. Use env var names only.

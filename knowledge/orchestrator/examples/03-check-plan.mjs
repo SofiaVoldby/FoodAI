@@ -8,10 +8,12 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 const AGENTS = new Set(['orchestrator', 'meta-agent', 'software-architect', 'mealdb-api-expert', 'frontend-engineer', 'pwa-mobile-expert',
-  'agent-console-engineer', 'netlify-engineer', 'security-expert', 'ui-designer-apple-liquid-glass', 'ux-designer-apple-hig', 'qa-engineer']);
+  'agent-console-engineer', 'netlify-engineer', 'security-expert', 'ui-designer-apple-liquid-glass', 'ux-designer-apple-hig', 'qa-engineer',
+  'supabase-auth-engineer']);
 const REVIEWERS = {                     // CLAUDE.md review pairs
   frontend: ['ux-designer-apple-hig', 'ui-designer-apple-liquid-glass'],
   functions: ['security-expert'], netlify: ['security-expert'],
+  auth: ['security-expert'],            // auth, RLS and Supabase config (supabase-auth-engineer's work)
   agents: ['orchestrator'],
   matching: ['security-expert', 'qa-engineer'],   // pure logic: security only if it touches a function; QA otherwise
 };
@@ -69,4 +71,12 @@ bad.tasks.push({ id: 'T10', agent: 'netlify-engineer', kind: 'ops', note: 'git p
 bad.tasks.find((t) => t.id === 'T1').deps = ['T9'];
 assert.ok(checkPlan(bad).errors.some((e) => e.startsWith('cycle')));
 bad.tasks.find((t) => t.id === 'T1').deps = [];
+// Auth area: supabase-auth-engineer's work needs security-expert's review (never its own, never Wren/Sable).
+const authPlan = (reviewer) => ({ tasks: [
+  { id: 'A1', agent: 'supabase-auth-engineer', kind: 'code', area: 'auth', deps: [] },
+  { id: 'A2', agent: reviewer, kind: 'review', reviews: 'A1', deps: ['A1'] },
+  { id: 'A3', agent: 'qa-engineer', kind: 'qa-gate', deps: ['A1', 'A2'] }] });
+assert.deepEqual(checkPlan(authPlan('security-expert')).errors, []);
+assert.ok(checkPlan(authPlan('ux-designer-apple-hig')).errors.some((e) => e.startsWith('A1: needs a review by security-expert')));
+assert.ok(checkPlan(authPlan('supabase-auth-engineer')).errors.some((e) => e.includes("can't review its own work")));
 console.log('OK plan passes; a broken plan is caught:\n  - ' + checkPlan(bad).errors.join('\n  - '));

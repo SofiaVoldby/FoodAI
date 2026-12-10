@@ -14,6 +14,7 @@ Source: https://docs.netlify.com/build/functions/ (configuration, api, backgroun
 | Scheduled | `config.schedule` | 30 s |
 
 - Routing: `config.path` (URLPattern, `:param` → `context.params`). With a custom path the default `/.netlify/functions/<name>` URL is gone. Restrict `config.method`.
+- Auth (D9): every protected function calls `requireUser(req)` or `requireRole(req, 'super_admin')` from `_lib/auth.ts` as its first step (auth-sessions skill). No auth cookies are set; the browser sends a bearer token.
 - `context`: `cookies`, `deploy.context`, `ip`, `params`, `requestId`, `site`, `waitUntil()`.
 - **Background retries:** on error a background function retries after 1 min, then 2 min. Make it idempotent: read the job state first and exit if already done.
 - Pass only IDs to background functions (payload ≤ 256 KB). Keep data in Blobs.

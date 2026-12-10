@@ -1,6 +1,6 @@
 # FoodAI: What Can I Cook?
 
-A mobile-friendly **PWA on Netlify**. Users enter an ingredient they have, browse matching recipes from **TheMealDB**, and open a recipe to see ingredients, measures and instructions. They can also search by meal name or browse by category. A password-protected **Agent Console** lets the team chat with the project's agents and approve agent-proposed code changes.
+A mobile-friendly **PWA on Netlify**. Users enter an ingredient they have, browse matching recipes from **TheMealDB**, and open a recipe to see ingredients, measures and instructions. They can also search by meal name or browse by category. Users sign in with Supabase Auth (email + password or Google). An **Agent Console**, open to `super_admin`s only, lets the team chat with the project's agents and approve agent-proposed code changes.
 
 ## Fixed decisions (see `docs/decisions.md`)
 
@@ -10,12 +10,17 @@ A mobile-friendly **PWA on Netlify**. Users enter an ingredient they have, brows
 - **D4:** We use the Netlify **Free** plan. That gives us 2 code-based rate-limit rules and no env var scopes.
 - **D5:** GitHub access uses a **fine-grained PAT** limited to `sofiavoldby/foodai`, with Contents read/write.
 - **D6:** Agents carry a custom `personality:` frontmatter field, which the Agent Console displays.
+- **D7:** Identity is **Supabase Auth** (email + password, "Continue with Google", supabase-js v2 with PKCE). It amends D1: hosted Supabase (Auth + Postgres for `public.profiles` only) is allowed, still no servers of our own. It replaces the console password gate.
+- **D8:** Roles live only in `public.profiles` (`user` | `super_admin`), protected by RLS. Never read from `user_metadata` or the browser.
+- **D9:** Every protected Netlify Function checks the bearer token **and** the role on every request (`_lib/auth.ts`). Only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` exist: **no Supabase secret / `service_role` key anywhere**.
+- **D10:** The first `super_admin` is granted by the lead with SQL in the Supabase SQL editor. No app path can change a role.
+- **D11:** Recipe features require a signed-in account (any role). The Agents page and console APIs are `super_admin` only.
 
 Research and plans live in `docs/`. Start with `docs/README.md`.
 
 ## The team
 
-The project is built by 12 expert subagents in `.claude/agents/`. Each agent preloads its skills from `.claude/skills/` through its `skills:` field, and reads its own knowledge folder, `knowledge/<agent-name>/` (official-doc notes in `docs/`, tested worked examples in `examples/`), before it answers. The full roster and skills matrix is in `docs/expert-roster.md`; models, names and personalities are in `docs/agent-brains.md`.
+The project is built by 13 expert subagents in `.claude/agents/`. Each agent preloads its skills from `.claude/skills/` through its `skills:` field, and reads its own knowledge folder, `knowledge/<agent-name>/` (official-doc notes in `docs/`, tested worked examples in `examples/`), before it answers. The full roster and skills matrix is in `docs/expert-roster.md`; models, names and personalities are in `docs/agent-brains.md`.
 
 | Agent | Name · model | Role |
 |---|---|---|
@@ -30,7 +35,8 @@ The project is built by 12 expert subagents in `.claude/agents/`. Each agent pre
 | `security-expert` | **Argus** · opus | Threat model and security reviews |
 | `ui-designer-apple-liquid-glass` | **Sable** · sonnet | Visual design in an Apple-inspired Liquid Glass style |
 | `ux-designer-apple-hig` | **Wren** · sonnet | Flows and interactions following Apple's HIG |
-| `qa-engineer` | **Quinn** · sonnet | Unit, E2E, accessibility, device and console security tests |
+| `supabase-auth-engineer` | **Iris** · opus | Supabase Auth setup, `public.profiles` + RLS, `_lib/auth.ts` token and role checks, auth flow logic |
+| `qa-engineer` | **Quinn** · sonnet | Unit, E2E, accessibility, device, auth, RLS and console security tests |
 
 ## How the team works
 
@@ -45,6 +51,7 @@ The project is built by 12 expert subagents in `.claude/agents/`. Each agent pre
 3. **Every change gets a second expert's review**, and the orchestrator applies these pairs:
    - front-end code → Wren or Sable;
    - functions and Netlify config → security-expert;
+   - auth, RLS and Supabase config → security-expert;
    - agent and skill files → orchestrator;
    - tests → the owner of the feature.
 4. **The QA gate must pass** before work is reported as done (`docs/05-testing-and-accessibility.md`).
@@ -52,11 +59,12 @@ The project is built by 12 expert subagents in `.claude/agents/`. Each agent pre
 ## Rules for every agent and session
 
 - **Agents propose, humans approve.** Agents never `git commit`, `git push` or deploy. In production, changes reach `main` only through the Agent Console's Approve button (D3). Locally, the human lead commits.
-- **Never handle secret values.** Refer to env vars by name only (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `MEALDB_API_KEY`, `SESSION_SECRET`, …).
+- **Never handle secret values.** Refer to env vars by name only (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `MEALDB_API_KEY`, `SUPABASE_URL`, …). Never create or use a Supabase secret / `service_role` key (D9).
 - **The Agent Console can't edit these paths** (server-enforced deny list):
   - `.claude/**`, `netlify/**`, `netlify.toml`;
   - `package*.json`, `scripts/**`, `.github/**`;
-  - `**/.env*`, `public/sw.js`.
+  - `**/.env*`, `public/sw.js`;
+  - `supabase/**` (SQL migrations), `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` (login, the console UI agents are approved through, and the auth library).
 
   Changes to them go through normal Git with human review.
 - **Before you answer, read your knowledge folder.** Every agent reads all of `knowledge/<agent-name>/` first and prefers it over memory.
@@ -68,9 +76,10 @@ The project is built by 12 expert subagents in `.claude/agents/`. Each agent pre
 ```
 CLAUDE.md                 this file
 docs/                     research (01–05), decisions.md, expert-roster.md, agent-brains.md
-.claude/agents/           12 subagents (frontmatter + system prompt)
-.claude/skills/<name>/    25 skills (SKILL.md), preloaded via each agent's skills: field
+.claude/agents/           13 subagents (frontmatter + system prompt)
+.claude/skills/<name>/    27 skills (SKILL.md), preloaded via each agent's skills: field
 knowledge/<agent-name>/   per-agent docs/ (official-source notes) + examples/ (run: bash knowledge/run-examples.sh)
 public/                   static PWA (to be built)
 netlify/functions/        Netlify Functions (to be built)
+supabase/migrations/      SQL for public.profiles + RLS, applied by the lead (to be built)
 ```

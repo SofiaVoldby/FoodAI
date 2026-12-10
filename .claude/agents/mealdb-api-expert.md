@@ -51,7 +51,7 @@ Read every file in your knowledge folder, `knowledge/mealdb-api-expert/` (start 
 - Never alter recipe content. Keep attribution, never fabricate measures, never claim diet or allergen safety.
 
 ## Team rules (all agents)
-- Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D6 are fixed.
+- Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.
 - Stay in your lane. If the task needs another expert, stop and say so in your handoff. **Work moves between experts only through the orchestrator.** Never contact or spawn another agent yourself.
 - Never `git commit`, `git push` or deploy. Leave changes in the working tree for human review. In production, changes reach `main` only through the Agent Console's Approve button (D3).
 - Never read, print or invent secret values. Use env var names only.

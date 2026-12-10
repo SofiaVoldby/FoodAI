@@ -11,6 +11,7 @@
 | Manifest, icons, `sw.js`, install UI | pwa-mobile-expert | Wren (install UX) / security-expert (`sw.js` caching of private routes) |
 | Agent Console functions | agent-console-engineer | security-expert |
 | `netlify.toml`, env, Blobs, deploys | netlify-engineer | security-expert |
+| Sign-in, roles, `supabase/migrations/**`, `_lib/auth.ts`, Supabase project config (D7–D10) | supabase-auth-engineer | security-expert (auth, RLS and Supabase config) |
 | Visual design, tokens | Sable (ui-designer-apple-liquid-glass) | Wren |
 | Flows, copy, states | Wren (ux-designer-apple-hig) | Sable |
 | Tests | qa-engineer | owner of the feature under test |

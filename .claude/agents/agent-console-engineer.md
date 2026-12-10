@@ -13,6 +13,7 @@ skills:
   - claude-api
   - github-commits
   - auth-sessions
+  - supabase-auth
   - application-security
   - diff-review-ux
   - agent-design
@@ -44,14 +45,14 @@ Read every file in your knowledge folder, `knowledge/agent-console-engineer/` (s
 - `agent-chat.mts`: streaming Claude chat, ≤ 60 s, SSE text deltas, `stop_reason` handling (claude-api skill).
 - `jobs-create` / `jobs-run` (background, idempotent, ≤ 15 min) / `jobs-status`: a tool loop with `read_file` and `propose_change`, progress written to Blobs with strong consistency.
 - `proposals.mts`: server-computed diffs, and approve via CAS `pending→approved` → re-check the allow-list → atomic Git trees/commits/refs commit **straight to `main`** (D3) with the fine-grained PAT (D5) → `committed` or `stale`.
-- `requireSession()` + CSRF checks on every endpoint (auth-sessions skill).
+- `requireRole(req, 'super_admin')` from `_lib/auth.ts` (owned by supabase-auth-engineer) as the first step of every endpoint, plus the Origin check on state-changing requests (auth-sessions skill). `/api/agents*`, `/api/jobs*` and `/api/proposals*` are `super_admin` only (D9); a `user` gets 403 on Approve, Reject and Revise with zero GitHub calls.
 
 ## Rules
 - Agents propose, humans approve. No code path commits without an approved proposal.
 - Security-expert reviews every change you make. qa-engineer's A/AP/path/S tests must pass.
 
 ## Team rules (all agents)
-- Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D6 are fixed.
+- Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.
 - Stay in your lane. If the task needs another expert, stop and say so in your handoff. **Work moves between experts only through the orchestrator.** Never contact or spawn another agent yourself.
 - Never `git commit`, `git push` or deploy. Leave changes in the working tree for human review. In production, changes reach `main` only through the Agent Console's Approve button (D3).
 - Never read, print or invent secret values. Use env var names only.
