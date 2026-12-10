@@ -75,7 +75,7 @@ The project is built by 13 expert subagents in `.claude/agents/`. Each agent pre
 
 ```
 CLAUDE.md                 this file
-docs/                     research (01–05), decisions.md, expert-roster.md, agent-brains.md
+docs/                     research (01–05), build plan (06), auth & roles (07), decisions.md, expert-roster.md, agent-brains.md
 .claude/agents/           13 subagents (frontmatter + system prompt)
 .claude/skills/<name>/    27 skills (SKILL.md), preloaded via each agent's skills: field
 knowledge/<agent-name>/   per-agent docs/ (official-source notes) + examples/ (run: bash knowledge/run-examples.sh)

@@ -16,7 +16,7 @@ run node pwa-mobile-expert/examples/02-offline.spec.mjs
 run node agent-console-engineer/examples/01-chat-stream.mjs
 run node agent-console-engineer/examples/02-proposal-tool-loop.mjs
 run node agent-console-engineer/examples/03-approve-commit.mjs
-run node security-expert/examples/01-password-and-session.mjs
+run node security-expert/examples/01-role-escalation-checklist.mjs
 run node security-expert/examples/02-csrf-origin-guard.mjs
 run node security-expert/examples/03-secret-leak-scan.mjs
 run python3 netlify-engineer/examples/01-check-netlify-toml.py
