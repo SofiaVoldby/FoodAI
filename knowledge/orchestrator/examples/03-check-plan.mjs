@@ -4,7 +4,10 @@
 // - the QA gate depends (transitively) on every code task and nothing depends on it
 // - no task commits, pushes or deploys (agents propose, humans approve)
 // Run: node 03-check-plan.mjs [plan.json]
+//   - checks the given plan (default: 03-plan.json); prints its waves, or its errors and exits 1
+//   - then self-tests the checker on the BUNDLED 03-plan.json (task ids T1..T9), whatever plan you passed
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 const AGENTS = new Set(['orchestrator', 'meta-agent', 'software-architect', 'mealdb-api-expert', 'frontend-engineer', 'pwa-mobile-expert',
@@ -21,6 +24,8 @@ const FORBIDDEN = /\b(git (commit|push)|deploy to production|netlify deploy --pr
 
 export function checkPlan(plan) {
   const errors = [];
+  if (!Array.isArray(plan?.tasks)) return { errors: ['plan.tasks must be an array'], waves: [] };
+  plan = { ...plan, tasks: plan.tasks.map((t) => ({ ...t, deps: t.deps ?? [] })) };   // a task without deps has none
   const byId = new Map(plan.tasks.map((t) => [t.id, t]));
   for (const t of plan.tasks) {
     if (!AGENTS.has(t.agent)) errors.push(`${t.id}: unknown agent ${t.agent}`);
@@ -59,24 +64,38 @@ export function checkPlan(plan) {
   return { errors, waves };
 }
 
-const plan = JSON.parse(await readFile(process.argv[2] ?? new URL('./03-plan.json', import.meta.url), 'utf8'));
-const { errors, waves } = checkPlan(plan);
-assert.deepEqual(errors, []);
-waves.forEach((ids, i) => console.log(`wave ${i}: ${ids.join(', ')}${ids.length > 1 ? '  (parallel)' : ''}`));
+const BUNDLED = new URL('./03-plan.json', import.meta.url);
 
-const bad = structuredClone(plan);
-bad.tasks = bad.tasks.filter((t) => !['T6', 'T7'].includes(t.id));
-bad.tasks.find((t) => t.id === 'T9').deps = ['T8'];
-bad.tasks.push({ id: 'T10', agent: 'netlify-engineer', kind: 'ops', note: 'git push to main', deps: ['T9'] });
-bad.tasks.find((t) => t.id === 'T1').deps = ['T9'];
-assert.ok(checkPlan(bad).errors.some((e) => e.startsWith('cycle')));
-bad.tasks.find((t) => t.id === 'T1').deps = [];
-// Auth area: supabase-auth-engineer's work needs security-expert's review (never its own, never Wren/Sable).
-const authPlan = (reviewer) => ({ tasks: [
-  { id: 'A1', agent: 'supabase-auth-engineer', kind: 'code', area: 'auth', deps: [] },
-  { id: 'A2', agent: reviewer, kind: 'review', reviews: 'A1', deps: ['A1'] },
-  { id: 'A3', agent: 'qa-engineer', kind: 'qa-gate', deps: ['A1', 'A2'] }] });
-assert.deepEqual(checkPlan(authPlan('security-expert')).errors, []);
-assert.ok(checkPlan(authPlan('ux-designer-apple-hig')).errors.some((e) => e.startsWith('A1: needs a review by security-expert')));
-assert.ok(checkPlan(authPlan('supabase-auth-engineer')).errors.some((e) => e.includes("can't review its own work")));
-console.log('OK plan passes; a broken plan is caught:\n  - ' + checkPlan(bad).errors.join('\n  - '));
+// The self-test mutates the bundled plan by task id, so it must never run on a plan the caller passed in.
+export async function selfTest() {
+  const plan = JSON.parse(await readFile(BUNDLED, 'utf8'));
+  assert.deepEqual(checkPlan(plan).errors, [], 'bundled plan must pass');
+  const bad = structuredClone(plan);
+  bad.tasks = bad.tasks.filter((t) => !['T6', 'T7'].includes(t.id));
+  bad.tasks.find((t) => t.id === 'T9').deps = ['T8'];
+  bad.tasks.push({ id: 'T10', agent: 'netlify-engineer', kind: 'ops', note: 'git push to main', deps: ['T9'] });
+  bad.tasks.find((t) => t.id === 'T1').deps = ['T9'];
+  assert.ok(checkPlan(bad).errors.some((e) => e.startsWith('cycle')));
+  bad.tasks.find((t) => t.id === 'T1').deps = [];
+  // Auth area: supabase-auth-engineer's work needs security-expert's review (never its own, never Wren/Sable).
+  const authPlan = (reviewer) => ({ tasks: [
+    { id: 'A1', agent: 'supabase-auth-engineer', kind: 'code', area: 'auth', deps: [] },
+    { id: 'A2', agent: reviewer, kind: 'review', reviews: 'A1', deps: ['A1'] },
+    { id: 'A3', agent: 'qa-engineer', kind: 'qa-gate', deps: ['A1', 'A2'] }] });
+  assert.deepEqual(checkPlan(authPlan('security-expert')).errors, []);
+  assert.ok(checkPlan(authPlan('ux-designer-apple-hig')).errors.some((e) => e.startsWith('A1: needs a review by security-expert')));
+  assert.ok(checkPlan(authPlan('supabase-auth-engineer')).errors.some((e) => e.includes("can't review its own work")));
+  return checkPlan(bad).errors;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const file = process.argv[2] ? process.argv[2] : fileURLToPath(BUNDLED);
+  const { errors, waves } = checkPlan(JSON.parse(await readFile(file, 'utf8')));
+  if (errors.length) {
+    console.error(`FAIL ${file}:\n  - ${errors.join('\n  - ')}`);
+    process.exit(1);
+  }
+  waves.forEach((ids, i) => console.log(`wave ${i}: ${ids.join(', ')}${ids.length > 1 ? '  (parallel)' : ''}`));
+  const caught = await selfTest();
+  console.log('OK plan passes; a broken plan is caught:\n  - ' + caught.join('\n  - '));
+}

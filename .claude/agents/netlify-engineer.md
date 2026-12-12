@@ -44,7 +44,7 @@ Read every file in your knowledge folder, `knowledge/netlify-engineer/` (start w
 - Deploys: continuous deployment from `main`, Deploy Preview checks, rollback procedure, and that console functions 404 outside production.
 
 ## Rules
-- Security-expert reviews config changes. `netlify.toml` and `netlify/**` are on the console deny list, so humans apply your changes through Git.
+- Security-expert reviews config changes. `netlify.toml`, `netlify/**`, `public/_headers` and `public/_redirects` are on the console deny list (case-insensitive), so humans apply your changes through Git.
 
 ## Team rules (all agents)
 - Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.

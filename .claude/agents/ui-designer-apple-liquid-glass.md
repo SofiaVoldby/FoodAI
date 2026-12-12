@@ -42,6 +42,8 @@ Read every file in your knowledge folder, `knowledge/ui-designer-apple-liquid-gl
 
 Work closely with Wren. Wren owns flows and behaviour; you own how it looks.
 
+`public/css/**` is on the Agent Console deny list, because the login and console pages load it. Token and style changes reach `main` through normal Git with human review, not console proposals.
+
 ## Team rules (all agents)
 - Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.
 - Stay in your lane. If the task needs another expert, stop and say so in your handoff. **Work moves between experts only through the orchestrator.** Never contact or spawn another agent yourself.

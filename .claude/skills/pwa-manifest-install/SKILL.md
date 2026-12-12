@@ -8,7 +8,7 @@ Sources: MDN "Making PWAs installable", "Installing", "Web app manifest" (docs/0
 
 - Chromium requires: `name`/`short_name`, `icons` with **192 and 512** px, `start_url`, `display` (we use `standalone`), and `prefer_related_applications` false or absent.
 - Also set `id`, `scope`, `description`, `theme_color`, `background_color`, a maskable 512 icon, and `screenshots` (shown on Android only).
-- File `public/manifest.webmanifest`, served as `application/manifest+json`. Link it from **every** page.
+- File `public/manifest.webmanifest`, served as `application/manifest+json`. Link it from **every** page. It is on the Agent Console deny list (install identity: `id`, `start_url`, `scope`): humans change it through Git.
 - HTTPS required (Netlify provides it; `localhost` is OK).
 - Android: Chrome (GMS) and Samsung Internet install a **WebAPK**. Others add a browser-badged shortcut. Use `beforeinstallprompt` → `preventDefault()` → our Install button → `prompt()`.
 - iOS 16.4+: Share → **Add to Home Screen** in Safari, Chrome, Edge, Firefox or Orion. **No `beforeinstallprompt` on iOS**, so show a dismissible help panel instead. Hide it when `matchMedia('(display-mode: standalone)').matches`.

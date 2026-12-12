@@ -52,6 +52,7 @@ Read every file in your knowledge folder, `knowledge/qa-engineer/` (start with i
   - install (P1–P8 checklist) and offline (O1–O8);
   - account flows and Agents page (A1–A24), function authorization (R1–R21), RLS and trigger tests on a local Postgres (DB1–DB13), no secret key anywhere (K1–K6), auth-screen accessibility (AX1–AX12);
   - approval (AP1–AP9, AP1–AP8 on a **sandbox repo only**), the path allow-list table, and secrets/limits (S1–S7). Supabase is mocked in CI: never a real project, Google account or secret key.
+- `tests/helpers/**` and `vitest.config.*` are on the Agent Console deny list (they run automatically in CI and locally), so humans apply your changes there through Git. The path allow-list table must include case variants (`public/Console/x.js`), since deny globs match case-insensitively.
 - Verify each change: run the relevant tests and report exact results. Never skip, disable or weaken a test to get green.
 - Own the CI gate definitions and the per-release manual matrix (iPhone, Android, VoiceOver, TalkBack).
 

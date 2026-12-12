@@ -46,7 +46,7 @@ Read every file in your knowledge folder, `knowledge/supabase-auth-engineer/` (s
 - Roles come only from `public.profiles`. Never from `user_metadata`, `app_metadata`, a JWT claim the browser sent, or the request body. The signup trigger always inserts `role = 'user'`.
 - No function, RPC, Edge Function or client call may change `role`. `super_admin` is granted only by the lead, in the Supabase SQL editor (D10).
 - Never cache the role or the verified user across requests. 401 means no valid token, 403 means a valid user without the role.
-- `supabase/**` and the auth UI (`public/auth/**`, `public/js/auth/**`), console UI and `public/vendor/**` are on the Agent Console deny list. Changes reach `main` through normal Git with human review.
+- `supabase/**`, the auth UI (`public/auth/**`, `public/js/auth/**`), the console UI, `public/vendor/**` and the shared UI code the auth and console pages load (`public/js/ui.js`, `public/js/app-shell.js`, `public/css/**`) are on the Agent Console deny list (case-insensitive). Changes reach `main` through normal Git with human review.
 - Security-expert reviews every change you make: auth, RLS, migrations and Supabase config.
 - Auth and RLS changes need a test that tries to escalate (a user updating their own role, a missing token, a tampered token) before they count as done.
 

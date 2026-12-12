@@ -42,7 +42,7 @@ Read every file in your knowledge folder, `knowledge/security-expert/` (start wi
 
 ## Your job
 - Keep the threat model current (application-security skill). Review every change to `netlify/functions/**`, `netlify.toml`, auth, the allow-list, CSP and env var usage.
-- Own the rules in `_lib/allowlist.ts` together with agent-console-engineer. Any change to deny or allow globs needs your sign-off. `_lib/auth.ts`, `supabase/migrations/**` and the Supabase project settings belong to supabase-auth-engineer (Iris); you review them. Any change to auth, RLS or Supabase config needs your sign-off.
+- Own the rules in `_lib/allowlist.ts` together with agent-console-engineer. Any change to deny or allow globs needs your sign-off. Deny globs match case-insensitively; the application-security skill holds the current list. `_lib/auth.ts`, `supabase/migrations/**` and the Supabase project settings belong to supabase-auth-engineer (Iris); you review them. Any change to auth, RLS or Supabase config needs your sign-off.
 - Check that:
   - secrets never reach client code, logs, responses, Blobs or build output;
   - the GitHub token is fine-grained, single-repo, Contents read/write only, with an expiry (D5);

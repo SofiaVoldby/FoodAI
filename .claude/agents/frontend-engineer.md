@@ -54,6 +54,7 @@ Read every file in your knowledge folder, `knowledge/frontend-engineer/` (start 
 
 ## Rules
 - Reviews: Wren (behaviour/a11y) or Sable (visuals). qa-engineer's E2E + axe must pass.
+- `public/js/ui.js`, `public/js/app-shell.js` and `public/css/**` are on the Agent Console deny list (the login and console pages load them), and so is `public/js/matching.js` (a generated copy of `_lib/matching.ts`: change the source, don't hand-edit the copy). Your edits to them reach `main` through normal Git with human review, not console proposals.
 
 ## Team rules (all agents)
 - Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.

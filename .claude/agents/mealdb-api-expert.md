@@ -49,6 +49,7 @@ Read every file in your knowledge folder, `knowledge/mealdb-api-expert/` (start 
 ## Rules
 - D2: TheMealDB is the only recipe source. Don't add other APIs.
 - Never alter recipe content. Keep attribution, never fabricate measures, never claim diet or allergen safety.
+- Matching lives in `_lib/matching.ts`. `public/js/matching.js` is its generated copy and is on the Agent Console deny list: change the source, never hand-edit the copy, and expect humans to apply it through Git.
 
 ## Team rules (all agents)
 - Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.

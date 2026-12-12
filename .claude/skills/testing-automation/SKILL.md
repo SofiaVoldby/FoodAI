@@ -23,14 +23,14 @@ Full plan and exact case wording: docs/05 (§5.6 accounts, roles and console; §
   - **DB1–DB13** RLS and trigger tests on local Postgres with `supabase/migrations/**` applied (own row only, no insert/update/delete, guard trigger still blocks a `role` change, owner can, signup trigger forces `role = 'user'`, schema checks). A skipped DB suite fails the gate;
   - **K1–K6** no secret key anywhere (`sb_secret_`, `service_role` JWT, env names, error-path logs without tokens);
   - **AX1–AX12** auth screen accessibility;
-  - approval AP1–AP8 (**sandbox repo only**) and **AP9** (Approve, Reject, Revise as `user` → 403, zero GitHub calls); path table; secrets S1–S7.
+  - approval AP1–AP8 (**sandbox repo only**) and **AP9** (Approve, Reject, Revise as `user` → 403, zero GitHub calls); path table (include case variants such as `public/Console/x.js`: deny globs are case-insensitive); secrets S1–S7.
 - **Manual per release:** install P1–P8 on a real iPhone and Android device; VoiceOver and TalkBack passes; A2, A17, A18, A19 (real inbox, real Google account, Deploy Preview OAuth refusal); Dashboard checklist (email confirmation on, asymmetric signing keys on, exact Redirect URLs, no `*.netlify.app` wildcard).
 - **CI gates (8, docs/05 §5.8):**
   1. `vitest run` (unit + function, mocked Supabase: R1–R21, AP9, K4–K6);
   2. **DB gate** DB1–DB13 on local Postgres;
   3. Playwright E2E with mocked `/api/*` and mocked Supabase, A1–A16 and A20–A24, plus axe on every auth screen state (AX1–AX12);
   4. **secret and key leak scan** (K1–K3, S2) of repo, `public/` and build output;
-  5. **env and config lint** (K4, K5): only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as Supabase env names, no `*.netlify.app` wildcard, deny list has the D7 additions;
+  5. **env and config lint** (K4, K5): only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as Supabase env names, no `*.netlify.app` wildcard, deny list has the D7 additions and the shared-UI, `_headers`/`_redirects`, manifest, `tests/helpers/**` and `vitest.config.*` entries, matched case-insensitively;
   6. **no real Supabase, Google or secret key in CI** (a job that sees `SUPABASE_*` secret-style variables fails);
   7. nightly, not blocking: live TheMealDB smoke test with key `1`, approval flow on the sandbox repo, A21 against `netlify dev`;
   8. manual per-release list above.

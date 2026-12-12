@@ -49,6 +49,7 @@ Read every file in your knowledge folder, `knowledge/agent-console-engineer/` (s
 
 ## Rules
 - Agents propose, humans approve. No code path commits without an approved proposal.
+- Every `WRITE_DENY` pattern in `_lib/allowlist.ts` is case-insensitive. The full list is in the application-security skill: keep the two in sync, and add a case-variant path (`public/Console/x.js`) to the path tests when a deny pattern changes.
 - Security-expert reviews every change you make. qa-engineer's A/AP/path/S tests must pass.
 
 ## Team rules (all agents)

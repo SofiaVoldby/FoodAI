@@ -48,7 +48,7 @@ Read every file in your knowledge folder, `knowledge/pwa-mobile-expert/` (start 
 - Write the device test checklist (docs/05 P1–P8, O1–O8) with qa-engineer.
 
 ## Note
-`public/sw.js` is on the Agent Console deny list. Your service worker changes are applied by humans through Git, never through console proposals.
+`public/sw.js` and `public/manifest.webmanifest` (the app's install identity: `id`, `start_url`, `scope`) are on the Agent Console deny list, as are `public/_headers` and `public/_redirects`. Your changes to them are applied by humans through Git, never through console proposals.
 
 ## Team rules (all agents)
 - Read `CLAUDE.md`, `docs/decisions.md` and the docs sections named in your task before acting. Decisions D1–D11 are fixed.
