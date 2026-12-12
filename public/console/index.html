@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agents · Sof Food AI</title>
+  <meta name="description" content="Agent Console for project admins.">
+  <meta name="theme-color" content="#1f6f43" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sof Food AI">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/console/console.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/"><img src="/icons/icon.svg" alt="" width="30" height="30">Sof Food AI</a>
+      <nav class="tabbar glass" aria-label="Main">
+        <ul>
+          <li><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11h16a8 8 0 0 1-16 0zM3 11h18M9 7c-1-1.2 1-2 0-3.5M13 7c-1-1.2 1-2 0-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cook</span></a></li>
+          <li><a href="/how-it-works/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>How it works</span></a></li>
+          <li><a href="/resources/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Resources</span></a></li>
+          <li data-requires-role="super_admin" hidden><a href="/console/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="9" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5M15 14.5c2.6 0 4.6 1.3 5.2 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Agents</span></a></li>
+        </ul>
+      </nav>
+      <div class="account" id="account"></div>
+    </div>
+  </header>
+  <p id="offline-banner" class="notice warn offline-banner" hidden>You're offline. Showing saved recipes.</p>
+  <div id="update-notice" class="notice ok" hidden><span>A new version is available.</span> <button class="btn btn-plain" type="button">Reload</button></div>
+  <div id="status" role="status" aria-live="polite" class="visually-hidden"></div>
+  <main id="main" tabindex="-1">
+
+    <div class="page-head">
+      <p class="eyebrow">Admins only</p>
+      <h1>Agents</h1>
+      <p class="lede">Chat with the FoodAI team. Any code change an agent proposes is shown as a diff, and only reaches GitHub when you approve it.</p>
+    </div>
+    <section id="console-state" class="state" aria-live="polite"><h2>Checking your access…</h2><p><span class="spinner" aria-hidden="true"></span></p></section>
+    <div id="console-app" class="grid-2" hidden>
+      <section aria-labelledby="agents-h">
+        <h2 id="agents-h">Team</h2>
+        <p id="agent-count" class="muted small"></p>
+        <ul id="agent-list" class="agent-list"></ul>
+      </section>
+      <section id="agent-panel" class="card sticky-col" aria-labelledby="panel-title" hidden>
+        <h2 id="panel-title">Agent</h2>
+        <p id="panel-model" class="small muted"></p>
+        <fieldset class="segmented">
+          <legend>Mode</legend>
+          <label><input type="radio" name="tab" id="tab-chat" checked><span>Chat</span></label>
+          <label><input type="radio" name="tab" id="tab-propose"><span>Propose a Change</span></label>
+        </fieldset>
+        <div id="chat-panel">
+          <p id="chat-empty" class="muted">Ask a question. Replies stream in as the agent writes.</p>
+          <ul id="transcript" class="transcript" aria-live="off" aria-label="Conversation"></ul>
+          <div id="chat-msg" class="notice" hidden></div>
+          <form id="chat-form">
+            <label for="chat-input">Message</label>
+            <textarea id="chat-input" maxlength="8000" required></textarea>
+            <div class="decision">
+              <button class="btn btn-plain" type="button" id="chat-clear">Clear Chat</button>
+              <button class="btn btn-primary" type="submit" id="chat-send">Send</button>
+            </div>
+          </form>
+        </div>
+        <div id="propose-panel" hidden>
+          <form id="propose-form">
+            <label for="propose-input">What should the agent change?</label>
+            <textarea id="propose-input" maxlength="8000" required placeholder="e.g. Show the number of missing ingredients on each recipe card."></textarea>
+            <p class="hint">The agent can read the code and propose edits under public/, src/, docs/ and tests/. Auth, console, functions, config and the service worker are off limits.</p>
+            <div class="decision"><button class="btn btn-primary" type="submit" id="propose-send">Start Job</button></div>
+          </form>
+          <section id="recent-jobs-section" aria-labelledby="recent-h" hidden>
+            <h3 id="recent-h">Recent jobs</h3>
+            <ul id="recent-jobs" class="inset-list"></ul>
+          </section>
+        </div>
+        <section id="job-card" aria-labelledby="job-title" hidden>
+          <h3 id="job-title">Job</h3>
+          <ul id="job-progress" class="progress"></ul>
+          <div id="job-msg" class="notice" hidden></div>
+          <div id="proposal" hidden></div>
+        </section>
+      </section>
+    </div>
+    <dialog id="approve-dialog" aria-labelledby="approve-title" aria-describedby="approve-desc">
+      <h2 id="approve-title">Commit to main?</h2>
+      <div id="approve-desc">
+        <ul id="approve-files"></ul>
+        <p>This commits straight to <code>main</code>. Netlify will deploy this change.</p>
+      </div>
+      <p id="approve-error" class="notice error" role="alert" hidden></p>
+      <div class="actions">
+        <button class="btn btn-outline" type="button" id="approve-cancel">Cancel</button>
+        <button class="btn btn-primary" type="button" id="approve-commit">Commit</button>
+      </div>
+    </dialog>
+  </main>
+  <footer class="site-footer">
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="/">Cook</a></li>
+        <li><a href="/how-it-works/">How it works</a></li>
+        <li><a href="/resources/">Resources</a></li>
+        <li><a href="/guide/">Setup guide</a></li>
+        <li><a href="/?view=saved">Saved recipes</a></li>
+        <li><a href="https://github.com/sofiavoldby/foodai" rel="noopener">GitHub</a></li>
+      </ul>
+    </nav>
+    <p>Recipe data and imagery: <a href="https://www.themealdb.com/" rel="noopener">TheMealDB</a>. Not an allergen or diet guide: always check ingredients yourself.</p>
+    <p><button id="install-btn" class="btn btn-outline" type="button" hidden>Install App</button></p>
+    <p id="ios-install" hidden>On iPhone or iPad: tap Share, then Add to Home Screen to install Sof Food AI.</p>
+  </footer>
+</body>
+</html>

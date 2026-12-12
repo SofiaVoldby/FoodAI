@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Guide · Sof Food AI</title>
+  <meta name="description" content="Step-by-step guide: using Sof Food AI, and setting up your own copy on Netlify and Supabase.">
+  <meta name="theme-color" content="#1f6f43" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sof Food AI">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/app-shell.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/"><img src="/icons/icon.svg" alt="" width="30" height="30">Sof Food AI</a>
+      <nav class="tabbar glass" aria-label="Main">
+        <ul>
+          <li><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11h16a8 8 0 0 1-16 0zM3 11h18M9 7c-1-1.2 1-2 0-3.5M13 7c-1-1.2 1-2 0-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cook</span></a></li>
+          <li><a href="/how-it-works/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>How it works</span></a></li>
+          <li><a href="/resources/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Resources</span></a></li>
+          <li data-requires-role="super_admin" hidden><a href="/console/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="9" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5M15 14.5c2.6 0 4.6 1.3 5.2 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Agents</span></a></li>
+        </ul>
+      </nav>
+      <div class="account" id="account"></div>
+    </div>
+  </header>
+  <p id="offline-banner" class="notice warn offline-banner" hidden>You're offline. Showing saved recipes.</p>
+  <div id="update-notice" class="notice ok" hidden><span>A new version is available.</span> <button class="btn btn-plain" type="button">Reload</button></div>
+  <div id="status" role="status" aria-live="polite" class="visually-hidden"></div>
+  <main id="main" tabindex="-1">
+
+    <div class="page-head">
+      <p class="eyebrow">Guide</p>
+      <h1>Step-by-step guide</h1>
+      <p class="lede">Part 1 shows how to cook with the app. Part 2 shows how to run your own copy on Netlify and Supabase.</p>
+    </div>
+    <div class="prose">
+      <nav class="card" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ol>
+          <li><a href="#use">Part 1: Use the app</a></li>
+          <li><a href="#install">Install on your phone</a></li>
+          <li><a href="#setup">Part 2: Set up your own copy</a></li>
+          <li><a href="#admin">Become an admin and use the Agents page</a></li>
+          <li><a href="#local">Run it on your computer</a></li>
+        </ol>
+      </nav>
+
+      <section class="card" aria-labelledby="use">
+        <h2 id="use">Part 1: Use the app</h2>
+        <ol class="steps">
+          <li><strong>Create an account.</strong> Open <a href="/auth/?mode=signup">Create Account</a>, or choose Continue with Google. Confirm your email if asked.</li>
+          <li><strong>Add ingredients.</strong> On <a href="/">Cook</a>, type an ingredient such as <em>chicken</em> and pick it from the list. Add as many as you like.</li>
+          <li><strong>Tick "Assume I have salt, pepper, water and oil"</strong> if you keep the basics at home.</li>
+          <li><strong>Choose Find Recipes.</strong> Results are sorted by <a href="/how-it-works/#score">match score</a>. Each card shows why it scored that way, what you have and what you're missing.</li>
+          <li><strong>Open a recipe</strong> for the photo, ingredients with measures, and step-by-step instructions. Tap Save to keep it for offline use.</li>
+          <li><strong>Other ways in:</strong> switch to Meal name to search by name, or Categories to browse.</li>
+        </ol>
+      </section>
+
+      <section class="card" aria-labelledby="install">
+        <h2 id="install">Install on your phone</h2>
+        <ul>
+          <li><strong>iPhone and iPad (Safari):</strong> tap Share, then Add to Home Screen.</li>
+          <li><strong>Android (Chrome):</strong> tap Install app in the footer, or open the menu and choose Install app.</li>
+          <li>Offline, the app opens and your saved recipes still work. New searches need a connection.</li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="setup">
+        <h2 id="setup">Part 2: Set up your own copy</h2>
+        <ol class="steps">
+          <li><strong>Get the code.</strong> Fork or clone <a href="https://github.com/sofiavoldby/foodai" rel="noopener">github.com/sofiavoldby/foodai</a>. The repository README has the full checklist.</li>
+          <li><strong>Create a Supabase project.</strong> In the SQL editor, run the migration in <code>supabase/migrations/</code>. It creates <code>public.profiles</code> with Row Level Security, so nobody can change their own role.</li>
+          <li><strong>Configure Supabase Auth.</strong> Set the Site URL to your Netlify URL. Add the redirect URLs <code>/auth/callback/</code> and <code>/auth/reset/</code> (with trailing slashes). Turn on Google if you want it. Point the email templates at <code>/auth/confirm/</code>.</li>
+          <li><strong>Create the Netlify site</strong> from the repository. The build command and publish folder come from <code>netlify.toml</code>. It works on the Free plan.</li>
+          <li><strong>Add environment variables</strong> in Netlify (Site configuration → Environment variables): <code>SUPABASE_URL</code>, <code>SUPABASE_PUBLISHABLE_KEY</code>, and optionally <code>MEALDB_API_KEY</code>. For the Agents page, also add <code>ANTHROPIC_API_KEY</code>, <code>GITHUB_TOKEN</code> (a fine-grained token for your repository only, with Contents read and write) and <code>JOB_INVOKE_SECRET</code>. Never put these values in the code.</li>
+          <li><strong>Deploy.</strong> Trigger a deploy. Then open the site and create your account.</li>
+        </ol>
+      </section>
+
+      <section class="card" aria-labelledby="admin">
+        <h2 id="admin">Become an admin and use the Agents page</h2>
+        <ol class="steps">
+          <li>Sign up on your site first, so your profile row exists.</li>
+          <li>In the Supabase SQL editor, give your account the <code>super_admin</code> role with the bootstrap query from the README. No page in the app can change a role.</li>
+          <li>Sign out and back in. The Agents tab appears.</li>
+          <li>Pick an agent and chat, or choose Propose a Change and describe it. The agent reads the code and proposes edits.</li>
+          <li>Review the diff and any warnings. Approve commits straight to <code>main</code>, and Netlify deploys it. Reject discards it.</li>
+        </ol>
+      </section>
+
+      <section class="card" aria-labelledby="local">
+        <h2 id="local">Run it on your computer</h2>
+        <ol class="steps">
+          <li>Install Node.js 22 and run <code>npm install</code>.</li>
+          <li>Run <code>npm test</code> for the unit and function tests, and <code>npm run test:e2e</code> for the browser tests. Both use fake keys and mock services.</li>
+          <li>Run <code>npm run dev</code> to start <code>netlify dev</code> on port 8888. Put your environment variables in Netlify or a local <code>.env</code> file, which is never committed.</li>
+        </ol>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="/">Cook</a></li>
+        <li><a href="/how-it-works/">How it works</a></li>
+        <li><a href="/resources/">Resources</a></li>
+        <li><a href="/guide/">Setup guide</a></li>
+        <li><a href="/?view=saved">Saved recipes</a></li>
+        <li><a href="https://github.com/sofiavoldby/foodai" rel="noopener">GitHub</a></li>
+      </ul>
+    </nav>
+    <p>Recipe data and imagery: <a href="https://www.themealdb.com/" rel="noopener">TheMealDB</a>. Not an allergen or diet guide: always check ingredients yourself.</p>
+    <p><button id="install-btn" class="btn btn-outline" type="button" hidden>Install App</button></p>
+    <p id="ios-install" hidden>On iPhone or iPad: tap Share, then Add to Home Screen to install Sof Food AI.</p>
+  </footer>
+</body>
+</html>

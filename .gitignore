@@ -1,0 +1,17 @@
+node_modules/
+.netlify/
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+# generated at build time
+netlify/functions/_generated/
+public/_headers
+# test artefacts
+test-results/
+playwright-report/
+tests/e2e/artifacts/
+coverage/
+.vitest-cache/
+__pycache__/

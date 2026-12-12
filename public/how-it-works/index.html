@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How it works · Sof Food AI</title>
+  <meta name="description" content="How Sof Food AI finds recipes from TheMealDB, how the match score works, and the agent team that builds it.">
+  <meta name="theme-color" content="#1f6f43" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sof Food AI">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/app-shell.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/"><img src="/icons/icon.svg" alt="" width="30" height="30">Sof Food AI</a>
+      <nav class="tabbar glass" aria-label="Main">
+        <ul>
+          <li><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11h16a8 8 0 0 1-16 0zM3 11h18M9 7c-1-1.2 1-2 0-3.5M13 7c-1-1.2 1-2 0-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cook</span></a></li>
+          <li><a href="/how-it-works/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>How it works</span></a></li>
+          <li><a href="/resources/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Resources</span></a></li>
+          <li data-requires-role="super_admin" hidden><a href="/console/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="9" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19c.6-3.4 3-5 6-5s5.4 1.6 6 5M15 14.5c2.6 0 4.6 1.3 5.2 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Agents</span></a></li>
+        </ul>
+      </nav>
+      <div class="account" id="account"></div>
+    </div>
+  </header>
+  <p id="offline-banner" class="notice warn offline-banner" hidden>You're offline. Showing saved recipes.</p>
+  <div id="update-notice" class="notice ok" hidden><span>A new version is available.</span> <button class="btn btn-plain" type="button">Reload</button></div>
+  <div id="status" role="status" aria-live="polite" class="visually-hidden"></div>
+  <main id="main" tabindex="-1">
+
+    <div class="page-head">
+      <p class="eyebrow">About</p>
+      <h1>How it works</h1>
+      <p class="lede">Tell us what's in your kitchen. We search TheMealDB, score each recipe against your ingredients, and show what you have and what you're missing.</p>
+    </div>
+    <div class="prose">
+      <section aria-labelledby="flow-h" class="card">
+        <h2 id="flow-h">The app in four steps</h2>
+        <ol class="steps">
+          <li><strong>Sign in.</strong> Recipes need a free account (email and password, or Continue with Google). Sign-in is handled by Supabase Auth.</li>
+          <li><strong>Add your ingredients.</strong> Type and pick from TheMealDB's ingredient list. Your list stays on this device.</li>
+          <li><strong>Find recipes.</strong> Our server asks TheMealDB for meals that use your ingredients, then scores the best candidates.</li>
+          <li><strong>Cook.</strong> Open a recipe for the photo, every ingredient with its measure, and step-by-step instructions. Save it to read offline.</li>
+        </ol>
+        <p>You can also search by meal name or browse by category. The app installs on your home screen and shows saved recipes without a connection.</p>
+      </section>
+
+      <section aria-labelledby="mealdb-h" class="card">
+        <h2 id="mealdb-h">How we use TheMealDB</h2>
+        <p>All recipe data comes from <a href="https://www.themealdb.com/api.php" rel="noopener">TheMealDB</a>, a free, crowd-sourced recipe database. Your browser never calls it directly: requests go through our own <code>/api/meals/*</code> function, which checks you're signed in, allows only known endpoints, keeps any API key on the server, and passes on only the fields the app needs.</p>
+        <ul>
+          <li><code>filter.php?i=</code> finds meals that use one ingredient. The free API takes one ingredient per call, so we run up to 5 of these per search (your first 5 ingredients).</li>
+          <li><code>lookup.php?i=</code> fetches a full recipe. We look up the 12 most promising candidates, a few at a time.</li>
+          <li><code>search.php?s=</code> powers meal-name search, <code>categories.php</code> and <code>filter.php?c=</code> power category browsing, and <code>list.php?i=list</code> feeds the ingredient suggestions.</li>
+        </ul>
+        <p class="small muted">Recipes and images belong to TheMealDB and its contributors.</p>
+      </section>
+
+      <section aria-labelledby="score" class="card">
+        <h2 id="score">The match score</h2>
+        <p>Every recipe gets a score from 0 to 100: the share of the recipe's ingredients you have, weighted so that everyday staples matter less.</p>
+        <p class="formula">score = 100 × Σ (weight × credit) ÷ Σ weight</p>
+        <ul>
+          <li><strong>Weight:</strong> a normal ingredient counts 1. Staples (salt, pepper, water and cooking oils) count 0.25.</li>
+          <li><strong>Credit:</strong> 1 for an exact match, 0.75 for a "probably have" match (for example, you added <em>chicken</em> and the recipe wants <em>chicken thighs</em>), and 0 for missing.</li>
+          <li><strong>Normalising:</strong> we ignore case and punctuation, turn plurals into singulars, and merge common synonyms (such as <em>scallions</em> and <em>spring onions</em>) before comparing.</li>
+          <li><strong>Assume staples:</strong> if you tick "Assume I have salt, pepper, water and oil", those count as things you have.</li>
+        </ul>
+        <p>Each card says why it scored the way it did, for example "You have 6 of 9 ingredients" or "Missing 2 key ingredients", and lists what you have and what you're missing. Ties are broken by fewer missing ingredients, then by name.</p>
+      </section>
+
+      <section aria-labelledby="team-h" class="card">
+        <h2 id="team-h">The agent team</h2>
+        <p>Sof Food AI is built by a team of 13 AI agents, each with its own instructions, skills and a knowledge folder of notes from official documentation. Juno, the orchestrator, plans the work, runs independent experts in parallel and routes every handoff. Every change gets a second expert's review, and nothing reaches the live site until a human approves it.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="team-h">
+        <table class="simple">
+          <thead><tr><th scope="col">Name</th><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Personality</th></tr></thead>
+          <tbody>
+          <tr><th scope="row">Rowan</th><td><code>agent-console-engineer</code></td><td>Opus</td><td>Careful integrator. Streams fast, fails safe, and makes sure what you approve is exactly what gets committed.</td></tr>
+          <tr><th scope="row">Milo</th><td><code>frontend-engineer</code></td><td>Sonnet</td><td>Craftsperson who ships. Turns designs into fast, accessible, framework-free pages, and sweats the empty states.</td></tr>
+          <tr><th scope="row">Basil</th><td><code>mealdb-api-expert</code></td><td>Haiku</td><td>Meticulous data wrangler. Trusts no API response until it&#x27;s validated, and never invents a missing measure.</td></tr>
+          <tr><th scope="row">Otto</th><td><code>meta-agent</code></td><td>Sonnet</td><td>Reflective toolsmith. Precise about frontmatter, allergic to vague prompts, improves agents from evidence, not hunches.</td></tr>
+          <tr><th scope="row">Nell</th><td><code>netlify-engineer</code></td><td>Sonnet</td><td>Steady platform operator. Knows every limit by heart and treats a deploy like a checklist, not a gamble.</td></tr>
+          <tr><th scope="row">Juno</th><td><code>orchestrator</code></td><td>Opus</td><td>Calm, decisive project lead. Thinks in dependencies, delegates crisply, and never lets work skip review.</td></tr>
+          <tr><th scope="row">Kit</th><td><code>pwa-mobile-expert</code></td><td>Sonnet</td><td>Device-obsessed pragmatist. Tests on the real phone, knows every iOS quirk, and keeps the offline promise honest.</td></tr>
+          <tr><th scope="row">Quinn</th><td><code>qa-engineer</code></td><td>Sonnet</td><td>Relentless, friendly skeptic. Breaks things on purpose so users never do, and never calls red green.</td></tr>
+          <tr><th scope="row">Argus</th><td><code>security-expert</code></td><td>Opus</td><td>Skeptical guardian. Assumes every input is hostile and every secret will leak, then proves otherwise.</td></tr>
+          <tr><th scope="row">Vera</th><td><code>software-architect</code></td><td>Opus</td><td>Pragmatic systems thinker. Prefers the simplest design that fits the limits, and writes decisions down.</td></tr>
+          <tr><th scope="row">Iris</th><td><code>supabase-auth-engineer</code></td><td>Opus</td><td>Exacting identity guardian. Trusts the token, never the browser, and treats every role change as a human decision.</td></tr>
+          <tr><th scope="row">Sable</th><td><code>ui-designer-apple-liquid-glass</code></td><td>Sonnet</td><td>Luminous, detail-loving visual designer. Speaks in light, depth and material, but never trades legibility for shimmer.</td></tr>
+          <tr><th scope="row">Wren</th><td><code>ux-designer-apple-hig</code></td><td>Sonnet</td><td>Warm, user-first interaction designer. Asks &#x27;what does the person need next?&#x27; and removes every dead end.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>Admins can chat with any of these agents on the Agents page. When an agent proposes a code change, the server computes the diff, and the change is committed to GitHub only when an admin clicks Approve. Netlify then deploys it.</p>
+      </section>
+
+      <section aria-labelledby="privacy-h" class="card">
+        <h2 id="privacy-h">Privacy and security</h2>
+        <ul>
+          <li>Your ingredient list and saved recipes stay in this browser. Signing out removes saved recipes from this device.</li>
+          <li>Roles live only in our Supabase database, protected by Row Level Security. The server checks your sign-in and your role on every request.</li>
+          <li>API keys for Claude, GitHub and TheMealDB stay in Netlify's environment variables and are never sent to your browser.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="/">Cook</a></li>
+        <li><a href="/how-it-works/">How it works</a></li>
+        <li><a href="/resources/">Resources</a></li>
+        <li><a href="/guide/">Setup guide</a></li>
+        <li><a href="/?view=saved">Saved recipes</a></li>
+        <li><a href="https://github.com/sofiavoldby/foodai" rel="noopener">GitHub</a></li>
+      </ul>
+    </nav>
+    <p>Recipe data and imagery: <a href="https://www.themealdb.com/" rel="noopener">TheMealDB</a>. Not an allergen or diet guide: always check ingredients yourself.</p>
+    <p><button id="install-btn" class="btn btn-outline" type="button" hidden>Install App</button></p>
+    <p id="ios-install" hidden>On iPhone or iPad: tap Share, then Add to Home Screen to install Sof Food AI.</p>
+  </footer>
+</body>
+</html>

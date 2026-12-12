@@ -1,0 +1,82 @@
+# FoodAI / Sof Food AI: Netlify configuration (owner: netlify-engineer, reviewer: security-expert).
+# Free plan (D4). NO env vars or secrets here: functions can't read env vars declared in this file, and secrets
+# live only in the Netlify UI (README "Environment variables"). This file is on the Agent Console deny list.
+
+[build]
+  publish = "public"
+  # Generates the agents manifest, public/_headers (CSP pinned to SUPABASE_URL's origin) and the browser copy of
+  # the matching module. Never runs tests or agent-editable code (docs/06 open items 1-2).
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  # The agent manifest is imported (bundled) by the functions; nothing is read from disk at runtime.
+
+[dev]
+  framework = "#static"
+  publish = "public"
+  functionsPort = 8889
+  port = 8888
+  autoLaunch = false
+
+# Static files only. Functions set their own headers (Netlify custom headers don't apply to function responses).
+# The Content-Security-Policy is generated into public/_headers by scripts/build-headers.mjs, pinned to the
+# Supabase project origin from SUPABASE_URL:
+#   default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://www.themealdb.com data:;
+#   connect-src 'self' https://<project-ref>.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self';
+#   frame-ancestors 'none'
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+    Cross-Origin-Opener-Policy = "same-origin"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/vendor/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/console/*"
+  [headers.values]
+    Cache-Control = "no-store"
+    X-Robots-Tag = "noindex"
+
+[[redirects]]
+  from = "/how-it-works"
+  to = "/how-it-works/"
+  status = 301
+
+[[redirects]]
+  from = "/resources"
+  to = "/resources/"
+  status = 301
+
+[[redirects]]
+  from = "/guide"
+  to = "/guide/"
+  status = 301
+
+[[redirects]]
+  from = "/agents"
+  to = "/console/"
+  status = 301
