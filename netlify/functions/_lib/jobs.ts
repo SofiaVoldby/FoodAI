@@ -75,7 +75,7 @@ export type RunResult =
 //    counted at full weight, which is conservative). Checked before every call; a turn's max_tokens is clamped to
 //    what is left, so output never passes the cap and input can pass it by at most one turn.
 //  - MAX_TURN_OUTPUT_TOKENS: per-turn output (thinking + text + tool input). Was 32k; 24k still fits a focused
-//    multi-file proposal (files are ≤ 100 KB and changes should be small) and halves the worst runaway turn.
+//    multi-file proposal (files are ≤ 100 KB and changes should be small) and cuts the worst runaway turn by a quarter.
 export const MAX_TURNS = 15;
 export const MAX_JOB_READ_BYTES = 1_000_000;
 export const MAX_JOB_TOKENS = 400_000;

@@ -19,12 +19,15 @@ const post = (url, body) => authFetch(url, {
   body: JSON.stringify(body ?? {}),
 });
 const readJson = async (res) => { try { return await res.json(); } catch { return null; } };
+// Native replaceChildren() turns null into the text "null"; conditional children must be dropped first.
+const setChildren = (node, ...kids) => node.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+let committing = false; // an approve request is in flight: the dialog can't be dismissed
 
 function pageState(title, message, actions = []) {
   $('console-app').hidden = true;
   const box = $('console-state');
   box.hidden = false;
-  box.replaceChildren(el('h2', { text: title }), el('p', { text: message }), actions.length ? el('div', { class: 'actions' }, ...actions) : null);
+  setChildren(box, el('h2', { text: title }), el('p', { text: message }), actions.length ? el('div', { class: 'actions' }, ...actions) : null);
   focusHeading(box.querySelector('h2'));
 }
 
@@ -281,7 +284,7 @@ function renderProposal() {
   box.hidden = false;
   const warnings = p.files.flatMap((f) => f.warnings.map((w) => `${f.path}: ${w}`));
   const pending = p.status === 'pending';
-  box.replaceChildren(
+  setChildren(box,
     el('h3', { id: 'proposal-title', text: p.summary }),
     el('p', { class: 'small muted' }, `Proposed by ${p.agent} · base commit `, el('code', { text: p.baseCommitSha.slice(0, 7) }), ` · ${plural(p.files.length, 'file')} · status: `, el('strong', { text: p.status })),
     el('p', { class: 'small muted', text: 'The server computed this diff from the base commit. What you see is exactly what will be committed.' }),
@@ -299,7 +302,7 @@ function renderProposal() {
       el('div', { class: 'decision' }, el('button', { class: 'btn btn-primary', type: 'button', id: 'revise-send', onclick: sendRevision }, 'Send to Agent'))),
     el('div', { class: 'decision' },
       (pending || p.status === 'stale' || p.status === 'rejected') ? el('button', { class: 'btn btn-outline', type: 'button', id: 'revise-btn', onclick: () => { $('revise-box').hidden = false; $('revise-input').focus(); } }, 'Ask Agent to Revise') : null,
-      pending ? el('button', { class: 'btn btn-danger', type: 'button', id: 'reject-btn', onclick: reject }, 'Reject') : null,
+      pending ? el('button', { class: 'btn btn-outline', type: 'button', id: 'reject-btn', onclick: reject }, 'Reject') : null,
       pending ? el('button', { class: 'btn btn-primary', type: 'button', id: 'approve-btn', onclick: openApprove }, 'Approve') : null),
   );
   focusHeading($('proposal-title'));
@@ -335,6 +338,12 @@ function openApprove() {
 
 async function commit() {
   const dlg = $('approve-dialog');
+  if (committing) return;
+  committing = true;
+  try { await commitOnce(dlg); } finally { committing = false; }
+}
+
+async function commitOnce(dlg) {
   $('approve-commit').disabled = true;
   $('approve-cancel').disabled = true;
   $('approve-commit').replaceChildren(el('span', { class: 'spinner', 'aria-hidden': 'true' }), ' Committing…');
@@ -355,6 +364,7 @@ async function commit() {
     announce('This proposal is out of date.');
     return;
   }
+  if (!dlg.open) dlg.showModal(); // keep the failure visible even if the browser dismissed the dialog anyway
   const copy = { github_unavailable: 'GitHub isn\'t configured on this site.', github_error: 'GitHub didn\'t accept the commit. Nothing changed. Try again.', path_not_allowed: 'This proposal touches a file agents may not change. It can\'t be committed.', forbidden: 'Your account can\'t approve changes.', not_pending: 'This proposal was already decided.' }[body?.error] ?? 'The commit failed. Nothing changed. Try again.';
   $('approve-error').hidden = false;
   $('approve-error').textContent = copy;
@@ -370,7 +380,9 @@ async function init() {
   $('tab-chat').addEventListener('change', () => setTab('chat'));
   $('tab-propose').addEventListener('change', () => setTab('propose'));
   $('approve-commit').addEventListener('click', commit);
-  $('approve-cancel').addEventListener('click', () => $('approve-dialog').close());
+  $('approve-cancel').addEventListener('click', () => { if (!committing) $('approve-dialog').close(); });
+  // Esc fires `cancel`: block it while the commit is in flight, so the outcome always shows in the dialog.
+  $('approve-dialog').addEventListener('cancel', (e) => { if (committing) e.preventDefault(); });
   $('approve-dialog').addEventListener('close', () => $('approve-btn')?.focus());
 
   const state = await shell;
