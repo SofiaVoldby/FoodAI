@@ -22,6 +22,10 @@ export const WRITE_DENY: readonly RegExp[] = Object.freeze([
   /^public\/js\/ui\.js$/i, /^public\/js\/app-shell\.js$/i, /^public\/css\//i,
   // S2: test helpers and the Vitest config run automatically in CI and locally (global-setup), next to env vars
   /^tests\/helpers\//i, /^vitest\.config\./i,
+  // B1 follow-up (Argus 2026-12-12, re-review): a service worker's default and maximum scope is its own directory.
+  // A new script at the site root could be registered with scope "/" and replace /sw.js, then serve any response
+  // for /console/ and /auth/ pages and their deny-listed scripts. Only public/sw.js lives there, and it is denied.
+  /^public\/[^/]+\.[cm]?js$/i,
 ]);
 const READ_ALLOW = [...WRITE_ALLOW, /^README\.md$/, /^netlify\.toml$/, /^package\.json$/, /^CLAUDE\.md$/, /^knowledge\//];
 const READ_DENY = [/(^|\/)\.env/i];
@@ -71,6 +75,9 @@ const RISKS: [RegExp, string][] = [
   [/https?:\/\/(?!www\.themealdb\.com)[a-z0-9.-]+\.[a-z]{2,}/i, 'references an external URL'],
   [/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=/, 'writes HTML from strings'],
   [/serviceWorker\.register|navigator\.serviceWorker/, 'touches the service worker'],
+  // B1 follow-up: /sw.js serves cached same-origin files cache-first, including the deny-listed scripts the auth and
+  // console pages load. Any page script can write Cache Storage, so a write there can replace them.
+  [/\bcaches\s*[.[]|CacheStorage|\bself\.caches\b/, 'writes or reads Cache Storage (the service worker serves the auth and console scripts from it)'],
 ];
 // S3 (Argus 2026-12-12): characters that render as nothing (or reorder text) in the diff, so the code a reviewer
 // reads is not the code that runs ("Trojan Source", CVE-2021-42574). Flagged when the change ADDS any, with the

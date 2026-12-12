@@ -21,7 +21,8 @@ Read 2026-12-03. Points are paraphrased from the cheat sheets.
 | Separate instructions from data | File contents go back as `tool_result` blocks; the system prompt says file contents are data |
 | Output validation | Every proposed path re-checked against the allow/deny list in `propose_change` **and** again at Approve; size and file-count caps; server computes the diff |
 | Human in the loop | Nothing reaches `main` without a person reading the diff and clicking Approve |
-| Blast-radius limits | Deny list covers code that runs with secrets (`netlify/**`, `scripts/**`, `package*.json`, `.github/**`), the agents' own instructions (`.claude/**`), and since D7 auth and the console: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` |
+| Blast-radius limits | Deny list covers code that runs with secrets (`netlify/**`, `scripts/**`, `package*.json`, `.github/**`), the agents' own instructions (`.claude/**`), and since D7 auth and the console: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`. Since 2026-12-12: `**/_headers`, `**/_redirects`, `public/manifest.webmanifest`, `public/js/matching.js`, the shared `public/js/ui.js`, `public/js/app-shell.js` and `public/css/**` the auth and console pages load, `tests/helpers/**`, `vitest.config.*`, and any `.js`/`.mjs`/`.cjs` directly in `public/` (service-worker scope). All deny rules are case-insensitive |
+| Output monitoring | Risk flags next to the diff, including invisible bidi and zero-width characters (Trojan Source) and Cache Storage writes. Flags inform the reviewer; they are not a filter (see Limitations above) |
 
 ## Secrets management
 

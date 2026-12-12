@@ -45,7 +45,7 @@ export const TOOLS: Anthropic.Tool[] = [
 ];
 
 const JOB_INSTRUCTIONS = `You are running a CHANGE PROPOSAL job. Use read_file to look at the code you need, then finish by calling propose_change exactly once with the full new content of every file you change.
-You may only change files under public/, src/, docs/ or tests/. These are refused by the server: .claude/, netlify/, netlify.toml, package*.json, scripts/, .github/, .env files, public/sw.js, public/manifest.webmanifest, supabase/, public/auth/, public/js/auth/, public/console/, public/js/console/, public/vendor/, public/css/, public/js/ui.js, public/js/app-shell.js, public/js/matching.js, tests/helpers/, vitest.config.*, _headers and _redirects.
+You may only change files under public/, src/, docs/ or tests/. These are refused by the server: .claude/, netlify/, netlify.toml, package*.json, scripts/, .github/, .env files, public/sw.js, public/manifest.webmanifest, supabase/, public/auth/, public/js/auth/, public/console/, public/js/console/, public/vendor/, public/css/, public/js/ui.js, public/js/app-shell.js, public/js/matching.js, any .js/.mjs/.cjs file directly in public/, tests/helpers/, vitest.config.*, _headers and _redirects.
 Keep changes small and focused. A human reviews the diff and decides; nothing is committed without their Approve click.`;
 
 export type RunDeps = {

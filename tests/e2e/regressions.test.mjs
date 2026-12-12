@@ -10,7 +10,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { startStack, phoneContext, signIn, BASE } from './harness.mjs';
 
 let stack;
-const ADMIN = 'lead-qa@example.test';
+const RUN = Math.random().toString(36).slice(2, 8); // fresh user per run: per-user job counters live in local Blobs
+const ADMIN = `lead-${RUN}@example.test`;
 const USER = 'cook-qa@example.test';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const routeImages = (context) => context.route('https://www.themealdb.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
@@ -24,10 +25,11 @@ function agentScript(body) {
 }
 
 /** axe on the current state; returns every violation so the caller can log non-blocking ones. */
-async function axeScan(page, label) {
+async function axeScan(page, label, soft) {
   const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   const bad = res.violations.filter((v) => ['serious', 'critical'].includes(v.impact));
-  assert.deepEqual(bad.map((v) => `${label}: ${v.id} [${v.impact}] (${v.nodes.length}) ${v.nodes[0]?.target}`), [], `axe ${label}`);
+  const lines = bad.map((v) => `${label}: ${v.id} [${v.impact}] (${v.nodes.length}) ${v.nodes[0]?.target}`);
+  if (soft) soft.push(...lines); else assert.deepEqual(lines, [], `axe ${label}`);
   return res.violations;
 }
 const noOverflow = async (page, label) => {
@@ -101,6 +103,7 @@ test('offline banner does not overlap the ingredient input (top of page and afte
 test('console proposal at 390 px: no literal "null", Approve inside the viewport, no overflow, Esc blocked while committing, axe clean', async () => {
   const context = await phoneContext(stack.browser);
   const page = await context.newPage();
+  const soft = []; // failures collected so one real bug does not hide the other assertions; asserted empty at the end
   await signIn(page, ADMIN, '/console/');
   await page.locator('#agent-list .agent-card').nth(12).waitFor();
   await page.locator('#console-app').evaluate((n) => n.querySelectorAll('details').forEach((d) => { d.open = false; }));
@@ -126,7 +129,7 @@ test('console proposal at 390 px: no literal "null", Approve inside the viewport
   const box = await approve.boundingBox();
   assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= vp.width && box.y + box.height <= vp.height, `Approve outside the ${vp.width}x${vp.height} viewport: ${JSON.stringify(box)}`);
   assert.ok(box.height >= 44, `Approve is ${box.height}px tall`);
-  await axeScan(page, 'proposal (phone)');
+  await axeScan(page, 'proposal (phone)', soft);
   context.problems.length = 0;
 
   // Delay the approve request in the browser so the commit is provably in flight when Esc is pressed.
@@ -135,15 +138,16 @@ test('console proposal at 390 px: no literal "null", Approve inside the viewport
   await page.route('**/api/proposals/*/approve', async (route) => { seen++; await gate; await route.continue(); });
   await approve.click();
   await page.locator('#approve-dialog[open]').waitFor();
-  await axeScan(page, 'approve dialog (phone)');
+  await axeScan(page, 'approve dialog (phone)', soft);
   context.problems.length = 0;
   const writesBefore = stack.github.writes().length;
   await page.locator('#approve-commit').click();
   await page.waitForFunction(() => document.getElementById('approve-commit').disabled);
   assert.equal(seen, 1, 'approve request is in flight');
+  // Two quick Esc presses: Chromium lets a page cancel the close request only once per user activation.
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#approve-dialog').evaluate((d) => d.open), true, 'Esc closed the dialog while committing');
+  if (!(await page.locator('#approve-dialog').evaluate((d) => d.open))) soft.push('Esc pressed twice closed the Approve dialog while the commit was in flight (console.js: re-open it from the close handler while `committing`)');
   assert.equal(await page.locator('#approve-cancel').isDisabled(), true, 'Cancel disabled while committing');
   assert.equal(stack.github.writes().length, writesBefore, 'no GitHub write before the delayed request is released');
   release();
@@ -155,4 +159,5 @@ test('console proposal at 390 px: no literal "null", Approve inside the viewport
   await noOverflow(page, 'committed proposal');
   assert.deepEqual(context.problems, []);
   await context.close();
+  assert.deepEqual(soft, [], 'accessibility / dialog failures');
 });

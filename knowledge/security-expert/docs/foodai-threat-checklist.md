@@ -1,6 +1,6 @@
 # FoodAI security review checklist
 
-Derived from the OWASP, GitHub and Supabase notes in this folder, `docs/04-agent-console.md` §4.5 and `docs/07-authentication-and-roles.md` (D7–D11). Use it on every function, config, migration or console change. Updated 2026-12-10. The console password gate, the session cookie and the login lockout are gone (D7).
+Derived from the OWASP, GitHub and Supabase notes in this folder, `docs/04-agent-console.md` §4.5 and `docs/07-authentication-and-roles.md` (D7–D11). Use it on every function, config, migration or console change. Updated 2026-12-12. The console password gate, the session cookie and the login lockout are gone (D7).
 
 ## Every protected function (`netlify/functions/**`)
 - [ ] Console routes (`/api/agents*`, `/api/jobs*`, `/api/proposals*`) return `404` outside the production deploy context, **before** any other check.
@@ -37,8 +37,11 @@ Derived from the OWASP, GitHub and Supabase notes in this folder, `docs/04-agent
 - [ ] Monthly: super_admin list matches the ops log. API Keys page clean. Security Advisor clean.
 
 ## Agent changes
-- [ ] Allow/deny list enforced in `propose_change` and again in approve. The deny list includes the D7 additions: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`.
-- [ ] ⚠️ Open: `public/_redirects` / `public/_headers` (docs/07 F4). Same-origin JS can reach the admin session (F5).
+- [ ] Allow/deny list enforced in `propose_change` and again in approve. Every deny regex has the `i` flag (S4). The deny list includes the D7 additions: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`.
+- [ ] Re-review 2026-12-12 additions are present: `**/_headers`, `**/_redirects` (F4 closed), `public/manifest.webmanifest`, `public/js/matching.js`, `public/js/ui.js`, `public/js/app-shell.js`, `public/css/**` (B1: loaded by auth and console pages), `tests/helpers/**`, `vitest.config.*` (S2), and `public/*.{js,mjs,cjs}` at the root (a root script can become a service worker for scope `/`).
+- [ ] B1 check: grep `<script`, `<link`, `import`, `@import` in `public/auth/**`, `public/console/**`, `public/js/auth/**`, `public/js/console/**` and follow every import. Each loaded file must be deny-listed (icons shown via `<img>`/`<link rel=icon>` excepted).
+- [ ] Risk flags next to the diff cover storage, Cache Storage, console APIs, navigation, script tags, dynamic code, external URLs, HTML sinks, service worker, bidi and zero-width characters (S3).
+- [ ] ⚠️ Open: same-origin JS can reach the admin session and Cache Storage (F5). `/sw.js` serves the console's scripts cache-first.
 - [ ] Diff computed server-side from the base commit.
 - [ ] Stale proposals refused. Ref update uses `force: false`.
 - [ ] Role SQL is never copied from agent output (docs/07 E16).

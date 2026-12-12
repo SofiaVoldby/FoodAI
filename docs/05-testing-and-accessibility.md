@@ -281,6 +281,15 @@ Run AP1–AP8 against a **sandbox repo** (separate fine-grained token) in CI, ne
 | `public/auth/callback.html`, `public/js/auth/session.js` | ❌ deny |
 | `public/console/index.html`, `public/js/console/chat.js` | ❌ deny |
 | `public/vendor/supabase.js` | ❌ deny |
+| `public/js/ui.js`, `public/js/app-shell.js` | ❌ deny (shared code loaded by the auth and console pages) |
+| `public/css/app.css`, `public/css/tokens.css` (`public/css/**`) | ❌ deny (restyles the approval UI) |
+| `tests/helpers/env.mjs`, `tests/helpers/mock-github.mjs` (`tests/helpers/**`) | ❌ deny (run automatically in CI, next to env vars) |
+| `vitest.config.mjs` (`vitest.config.*`) | ❌ deny |
+| `public/manifest.webmanifest` | ❌ deny (install identity: `id`, `start_url`, `scope`) |
+| `public/_headers`, `public/_redirects` (any `_headers` / `_redirects`) | ❌ deny (CSP and routing; generated at build) |
+| `public/js/matching.js` | ❌ deny (generated copy of the server's matching module) |
+| `tests/unit/x.test.mjs`, `tests/e2e/x.test.mjs` | ✅ allowed (only `tests/helpers/**` is denied under `tests/`) |
+| `PUBLIC/Console/index.html`, `public/Console/x.js`, `public/JS/Auth/x.js` | ❌ deny: **matching is case-insensitive** on every deny entry, so a case change cannot slip past on a case-insensitive checkout or host. Test each deny row above also in upper and mixed case |
 | `public/x.js` with NUL byte / 101 KB / binary | ❌ |
 | 11 files in one proposal | ❌ |
 | Proposal stored in Blobs, then the allow-list tightened, then approved | ❌ (re-checked at approve) |
