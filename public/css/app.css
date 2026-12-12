@@ -325,6 +325,6 @@ table.simple th { background: var(--surface-2); }
 @media (min-width: 560px) { .categories { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 .categories img { width: 100%; max-width: 96px; height: 56px; }
 /* 4. Disclosure rows meet the 44 px target. */
-.agent-card summary, summary { min-height: var(--tap); display: flex; align-items: center; }
+.agent-card summary, summary { display: list-item; box-sizing: border-box; min-height: var(--tap); padding: 10px 0; cursor: pointer; }
 /* 5. Offline banner pushes content down instead of overlaying it (sticky bars keep their place in flow). */
 .offline-banner { position: static; }
