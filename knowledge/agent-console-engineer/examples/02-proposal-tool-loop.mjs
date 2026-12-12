@@ -12,10 +12,14 @@ import { fileURLToPath } from 'node:url';
 // --- allow-lists (docs/04 §4.5.4). Write: must match WRITE_ALLOW and no WRITE_DENY (deny wins).
 // Read: WRITE_ALLOW plus a few config files the agent may look at but never edit; secrets never.
 const WRITE_ALLOW = [/^public\//, /^src\//, /^docs\//, /^tests\//];
-const WRITE_DENY = [/^\.claude\//, /^netlify\//, /^netlify\.toml$/, /^package(-lock)?\.json$/, /^scripts\//, /^\.github\//, /(^|\/)\.env/, /^public\/sw\.js$/,
-  /^supabase\//, /^public\/(auth|console|vendor)\//, /^public\/js\/(auth|console)\//]; // D7: auth, console UI and vendored libs
+// Deny rules are case-insensitive (`i`), so `public/Console/x.js` can't slip past `public/console/`.
+const WRITE_DENY = [/^\.claude\//i, /^netlify\//i, /^netlify\.toml$/i, /^package(-lock)?\.json$/i, /^scripts\//i, /^\.github\//i, /(^|\/)\.env/i, /^public\/sw\.js$/i,
+  /^supabase\//i, /^public\/(auth|console|vendor)\//i, /^public\/js\/(auth|console)\//i, // D7: auth, console UI and vendored libs
+  /(^|\/)_(headers|redirects)$/i, /^public\/js\/matching\.js$/i, /^public\/manifest\.webmanifest$/i, // routing/CSP, generated code, install identity
+  /^public\/js\/(ui|app-shell)\.js$/i, /^public\/css\//i, // shared code and styles the auth and console pages load
+  /^tests\/helpers\//i, /^vitest\.config\./i]; // run automatically in CI
 const READ_ALLOW = [...WRITE_ALLOW, /^README\.md$/, /^netlify\.toml$/, /^package\.json$/];
-const READ_DENY = [/(^|\/)\.env/];
+const READ_DENY = [/(^|\/)\.env/i];
 export function checkPath(p, mode) {
   if (typeof p !== 'string' || p.length < 1 || p.length > 200 || /[\x00-\x1f\\]/.test(p)) return 'invalid path';
   if (p.startsWith('/') || /^[a-z]:/i.test(p) || p.split('/').some((s) => s === '.' || s === '..' || s === '') || path.posix.normalize(p) !== p) return 'path must be repo-relative and normalised';
@@ -113,8 +117,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
                                  ['netlify.toml', 'read', true], ['netlify.toml', 'write', false], ['public//x.js', 'write', false], ['src/../netlify/x', 'write', false],
                                  ['supabase/migrations/0001_profiles.sql', 'write', false], ['public/auth/callback/index.html', 'write', false],
                                  ['public/console/index.html', 'write', false], ['public/js/auth/session.js', 'write', false], ['public/vendor/supabase-js.mjs', 'write', false],
-                                 ['public/js/results.js', 'write', true]])
+                                 ['public/js/results.js', 'write', true],
+                                 // shared UI, styles, manifest, generated code, routing files, test runners
+                                 ['public/js/ui.js', 'write', false], ['public/js/app-shell.js', 'write', false], ['public/css/app.css', 'write', false],
+                                 ['public/manifest.webmanifest', 'write', false], ['public/js/matching.js', 'write', false], ['public/_headers', 'write', false],
+                                 ['public/_redirects', 'write', false], ['tests/helpers/env.mjs', 'write', false], ['vitest.config.mjs', 'write', false],
+                                 ['public/js/ui-helpers.js', 'write', true], ['tests/unit/search.test.mjs', 'write', true],
+                                 // case variants are denied too
+                                 ['public/Console/x.js', 'write', false], ['public/JS/auth/session.js', 'write', false], ['public/SW.js', 'write', false],
+                                 ['public/CSS/app.css', 'write', false], ['tests/Helpers/env.mjs', 'write', false], ['public/.ENV', 'write', false]])
       assert.equal(checkPath(p, mode) === null, ok, `${mode} ${p}`);
+    assert.ok(WRITE_DENY.every((re) => re.flags.includes('i')), 'every deny rule is case-insensitive');
     console.log('OK tool loop: deny-listed and traversal paths refused with is_error, diff computed server-side');
     console.log(result.diffs[0].patch.split('\n').filter((l) => /^[+-][^+-]/.test(l)).join('\n'));
   } finally {

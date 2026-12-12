@@ -45,7 +45,7 @@ export const TOOLS: Anthropic.Tool[] = [
 ];
 
 const JOB_INSTRUCTIONS = `You are running a CHANGE PROPOSAL job. Use read_file to look at the code you need, then finish by calling propose_change exactly once with the full new content of every file you change.
-You may only change files under public/, src/, docs/ or tests/. These are refused by the server: .claude/, netlify/, netlify.toml, package*.json, scripts/, .github/, .env files, public/sw.js, supabase/, public/auth/, public/js/auth/, public/console/, public/js/console/, public/vendor/, _headers and _redirects.
+You may only change files under public/, src/, docs/ or tests/. These are refused by the server: .claude/, netlify/, netlify.toml, package*.json, scripts/, .github/, .env files, public/sw.js, public/manifest.webmanifest, supabase/, public/auth/, public/js/auth/, public/console/, public/js/console/, public/vendor/, public/css/, public/js/ui.js, public/js/app-shell.js, public/js/matching.js, tests/helpers/, vitest.config.*, _headers and _redirects.
 Keep changes small and focused. A human reviews the diff and decides; nothing is committed without their Approve click.`;
 
 export type RunDeps = {
@@ -59,18 +59,65 @@ export type RunDeps = {
   onProgress: (msg: string) => Promise<void>;
   deadline: number; // epoch ms: stop before Netlify's 15-minute background limit
   maxTurns?: number;
+  maxJobTokens?: number; // tests only; default MAX_JOB_TOKENS
+  maxReadBytes?: number; // tests only; default MAX_JOB_READ_BYTES
 };
 
-export type RunResult = { status: 'proposed'; proposal: Proposal } | { status: 'failed'; error: string };
+export type RunResult =
+  | { status: 'proposed'; proposal: Proposal; tokens: number }
+  | { status: 'failed'; error: string; tokens: number };
+
+// S1 cost caps (Argus 2026-12-12). One job = at most MAX_TURNS Claude calls, and every turn re-sends the whole
+// conversation, so file reads are paid again on each later turn. Three caps bound one attempt:
+//  - MAX_JOB_READ_BYTES: total read_file content returned to the model. Over it, read_file answers is_error and
+//    the model can still propose with what it has.
+//  - MAX_JOB_TOKENS: sum of usage over all turns (input + cache writes + cache reads + output; cache reads are
+//    counted at full weight, which is conservative). Checked before every call; a turn's max_tokens is clamped to
+//    what is left, so output never passes the cap and input can pass it by at most one turn.
+//  - MAX_TURN_OUTPUT_TOKENS: per-turn output (thinking + text + tool input). Was 32k; 24k still fits a focused
+//    multi-file proposal (files are ≤ 100 KB and changes should be small) and halves the worst runaway turn.
+export const MAX_TURNS = 15;
+export const MAX_JOB_READ_BYTES = 1_000_000;
+export const MAX_JOB_TOKENS = 400_000;
+export const MAX_TURN_OUTPUT_TOKENS = 24_000;
+const MIN_TURN_TOKENS = 4_000; // below this a turn can't finish a proposal: stop instead of paying for a truncated one
+const NUDGE_AT = 0.75; // past 75% of the budget, tell the model to wrap up
+
+/** Sum of one response's usage. Missing fields count as 0. */
+export function usageTokens(u: Partial<Anthropic.Usage> | null | undefined): number {
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  return n(u?.input_tokens) + n(u?.output_tokens) + n(u?.cache_creation_input_tokens) + n(u?.cache_read_input_tokens);
+}
+
+// N4 (Argus 2026-12-12): JOB_INVOKE_SECRET is the only thing standing between the internet and the background
+// function, so a short one fails closed. The log line carries a code only, never the value or its length.
+export const MIN_JOB_SECRET_LENGTH = 32;
+export function jobInvokeSecret(env: Record<string, string | undefined> = process.env): string | null {
+  const v = env.JOB_INVOKE_SECRET;
+  if (!v) return null;
+  if (v.length < MIN_JOB_SECRET_LENGTH) {
+    console.error('job_invoke_secret_too_short');
+    return null;
+  }
+  return v;
+}
 
 export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: d.task }];
-  const maxTurns = d.maxTurns ?? 15;
+  const maxTurns = d.maxTurns ?? MAX_TURNS;
+  const tokenCap = d.maxJobTokens ?? MAX_JOB_TOKENS;
+  const readCap = d.maxReadBytes ?? MAX_JOB_READ_BYTES;
+  let tokens = 0;
+  let readBytes = 0;
+  const failed = (error: string): RunResult => ({ status: 'failed', error, tokens });
   for (let turn = 0; turn < maxTurns; turn++) {
-    if (Date.now() > d.deadline) return { status: 'failed', error: 'timeout' };
+    if (Date.now() > d.deadline) return failed('timeout');
+    const left = tokenCap - tokens;
+    if (left < MIN_TURN_TOKENS) return failed('token_budget');
+    const maxTokens = Math.min(MAX_TURN_OUTPUT_TOKENS, left);
     const msg = await d.client.messages.stream({
       model: d.agent.modelId,
-      max_tokens: 32000,
+      max_tokens: maxTokens,
       system: systemBlocks(d.agent, JOB_INSTRUCTIONS),
       ...(supportsAdaptiveThinking(d.agent.modelId) ? { thinking: { type: 'adaptive' } } : {}),
       output_config: { effort: 'high' },
@@ -79,11 +126,13 @@ export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
       messages,
     } as Anthropic.MessageStreamParams).finalMessage();
 
-    if (msg.stop_reason === 'refusal') return { status: 'failed', error: 'agent_declined' };
-    if (msg.stop_reason === 'max_tokens') return { status: 'failed', error: 'truncated' }; // never run a truncated tool input
+    tokens += usageTokens(msg.usage);
+    if (msg.stop_reason === 'refusal') return failed('agent_declined');
+    // never run a truncated tool input; if the budget clamp caused the cut, say so
+    if (msg.stop_reason === 'max_tokens') return failed(maxTokens < MAX_TURN_OUTPUT_TOKENS ? 'token_budget' : 'truncated');
     messages.push({ role: 'assistant', content: msg.content });
     const calls = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
-    if (calls.length === 0) return { status: 'failed', error: 'no_proposal' };
+    if (calls.length === 0) return failed('no_proposal');
 
     const results: Anthropic.ToolResultBlockParam[] = [];
     let proposal: Proposal | null = null;
@@ -95,7 +144,10 @@ export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
         if (why) { fail(why); continue; }
         const file = await d.readFile(input.path);
         if (!file) { fail('file not found at the base commit'); continue; }
-        if (Buffer.byteLength(file.text) > MAX_FILE_BYTES) { fail('file is over 100 KB'); continue; }
+        const bytes = Buffer.byteLength(file.text);
+        if (bytes > MAX_FILE_BYTES) { fail('file is over 100 KB'); continue; }
+        if (readBytes + bytes > readCap) { fail('read limit for this job reached (1 MB in total); propose your change with what you have read'); continue; }
+        readBytes += bytes;
         await d.onProgress(`Read ${input.path}`);
         results.push({ type: 'tool_result', tool_use_id: call.id, content: file.text });
       } else if (call.name === 'propose_change') {
@@ -123,8 +175,12 @@ export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
         fail(`unknown tool ${call.name}`);
       }
     }
-    if (proposal) return { status: 'proposed', proposal };
-    messages.push({ role: 'user', content: results });
+    if (proposal) return { status: 'proposed', proposal, tokens };
+    const content: Anthropic.ContentBlockParam[] = [...results];
+    if (tokens >= tokenCap * NUDGE_AT) {
+      content.push({ type: 'text', text: 'This job has nearly used its token budget. Call propose_change now with your best focused change, or stop.' });
+    }
+    messages.push({ role: 'user', content });
   }
-  return { status: 'failed', error: 'no_proposal' };
+  return failed('no_proposal');
 }

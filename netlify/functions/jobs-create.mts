@@ -7,7 +7,7 @@ import { consoleHidden, errorResponse, json, methodNotAllowed, originGuard, read
 import { getAgent } from './_lib/agents.ts';
 import { store, STORES } from './_lib/blobs.ts';
 import { takeBudget } from './_lib/usage.ts';
-import type { Job } from './_lib/jobs.ts';
+import { jobInvokeSecret, type Job } from './_lib/jobs.ts';
 
 export function makeHandler(fetchImpl: typeof fetch = fetch) {
   return async (req: Request, context: Ctx): Promise<Response> => {
@@ -26,7 +26,8 @@ export function makeHandler(fetchImpl: typeof fetch = fetch) {
     if (!agent || prompt.length < 1 || prompt.length > 8000 || (revises !== null && (typeof revises !== 'string' || !UUID_RE.test(revises)))) {
       return errorResponse(400, 'bad_request');
     }
-    if (!process.env.JOB_INVOKE_SECRET || !process.env.ANTHROPIC_API_KEY || !process.env.GITHUB_TOKEN) return errorResponse(503, 'jobs_unavailable');
+    const invokeSecret = jobInvokeSecret(); // null if missing or shorter than 32 characters (N4: fail closed)
+    if (!invokeSecret || !process.env.ANTHROPIC_API_KEY || !process.env.GITHUB_TOKEN) return errorResponse(503, 'jobs_unavailable');
     const budget = await takeBudget('jobs', auth.userId);
     if (!budget.ok) return errorResponse(429, budget.reason);
 
@@ -41,7 +42,7 @@ export function makeHandler(fetchImpl: typeof fetch = fetch) {
     try {
       const res = await fetchImpl(new URL('/.netlify/functions/jobs-run-background', req.url), {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-job-secret': process.env.JOB_INVOKE_SECRET },
+        headers: { 'content-type': 'application/json', 'x-job-secret': invokeSecret },
         body: JSON.stringify({ jobId: job.id }),
       });
       if (res.status !== 202 && !res.ok) throw new Error(`invoke ${res.status}`);

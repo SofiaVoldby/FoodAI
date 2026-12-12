@@ -106,6 +106,12 @@ for (const p of ['public/auth/index.html', 'public/js/auth/session.js', 'public/
   assert.ok(validate(propS, { ...prop, files: [{ ...prop.files[0], path: p }] }).length > 0, `${p} is deny-listed (auth, console, vendor, migrations)`);
 }
 assert.deepEqual(validate(propS, { ...prop, files: [{ ...prop.files[0], path: 'public/js/authors-note.js' }] }), [], 'only the js/auth/ folder is denied, not names starting with auth');
+for (const p of ['public/js/ui.js', 'public/js/app-shell.js', 'public/js/matching.js', 'public/css/app.css', 'public/manifest.webmanifest', 'public/_headers', 'public/_redirects', 'tests/helpers/env.mjs']) {
+  assert.ok(validate(propS, { ...prop, files: [{ ...prop.files[0], path: p }] }).length > 0, `${p} is deny-listed (shared UI, styles, manifest, routing, test helpers)`);
+}
+for (const p of ['public/js/ui-helpers.js', 'public/cssx/a.css', 'tests/unit/x.test.ts', 'public/manifest.json']) {
+  assert.deepEqual(validate(propS, { ...prop, files: [{ ...prop.files[0], path: p }] }), [], `${p} stays writable (exact names, not prefixes)`);
+}
 assert.ok(validate(propS, { ...prop, files: Array(11).fill(prop.files[0]) }).length > 0, 'at most 10 files per proposal');
 assert.ok(validate(jobS, { ...job, userId: 'admin' }).length > 0, 'job.userId is the verified token sub (UUID)');
 assert.ok(validate(jobS, { ...job, attempt: 4 }).length > 0, 'background retries stop at 3 attempts');

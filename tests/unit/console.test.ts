@@ -11,6 +11,8 @@ import { makeHandler as proposalsFactory } from '../../netlify/functions/proposa
 import { setStoreFactory, memoryStore } from '../../netlify/functions/_lib/blobs.ts';
 import { makeGitHub, repoConfig } from '../../netlify/functions/_lib/github.ts';
 import { anthropicBaseURL } from '../../netlify/functions/_lib/claude.ts';
+import { runProposalLoop, usageTokens, jobInvokeSecret, MAX_JOB_TOKENS, MAX_TURN_OUTPUT_TOKENS } from '../../netlify/functions/_lib/jobs.ts';
+import { getAgent } from '../../netlify/functions/_lib/agents.ts';
 import { startMockSupabase } from '../helpers/mock-supabase.mjs';
 import { startMockAnthropic } from '../helpers/mock-anthropic.mjs';
 import { startMockGitHub } from '../helpers/mock-github.mjs';
@@ -141,6 +143,11 @@ describe('chat', () => {
     expect(system).toContain('knowledge/mealdb-api-expert/docs/endpoints-and-search.md');
     expect(system).toContain('## Skill: themealdb-api');
     expect(sent.system[1].cache_control).toEqual({ type: 'ephemeral' });
+    // N3: the stream carries the same security headers as every JSON response
+    expect(res.headers.get('content-security-policy')).toMatch(/default-src 'none'/);
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('cache-control')).toBe('no-store');
     const h = ai.requests.at(-1).headers; // SDK 1.x sends the key as a bearer token
     expect([h['x-api-key'], h.authorization]).toContain(h['x-api-key'] ? FAKE_SECRETS.ANTHROPIC_API_KEY : `Bearer ${FAKE_SECRETS.ANTHROPIC_API_KEY}`);
   });
@@ -263,7 +270,9 @@ describe('jobs + proposals + approve (AP1–AP9)', () => {
     const { proposalId } = await makeProposal();
     const s = stores.get('proposals');
     const cur = (await s.getWithMetadata(`proposal/${proposalId}`, { type: 'json' })).data;
-    for (const bad of ['.claude/agents/x.md', 'netlify.toml', 'supabase/migrations/x.sql', 'public/auth/index.html', 'public/vendor/x.mjs', 'public/sw.js', 'public/_headers', '../x']) {
+    for (const bad of ['.claude/agents/x.md', 'netlify.toml', 'supabase/migrations/x.sql', 'public/auth/index.html', 'public/vendor/x.mjs', 'public/sw.js', 'public/_headers', '../x',
+      // Argus 2026-12-12: B1, S2, N1 and S4 entries are refused at approve too, not only in propose_change
+      'public/js/ui.js', 'public/js/app-shell.js', 'public/css/app.css', 'tests/helpers/env.mjs', 'public/manifest.webmanifest', 'public/Console/x.js', 'public/JS/auth/x.js']) {
       await s.setJSON(`proposal/${proposalId}`, { ...cur, status: 'pending', files: [{ ...cur.files[0], path: bad }] });
       const res = await proposals(r(`/api/proposals/${proposalId}/approve`, { method: 'POST', body: {} }), ctx({ id: proposalId, action: 'approve' }));
       expect(res.status, bad).toBe(422);
@@ -321,6 +330,24 @@ describe('jobs + proposals + approve (AP1–AP9)', () => {
     await jobsRun(new Request(`${SITE}/x`, { method: 'POST', body: JSON.stringify({ jobId }), headers: { 'x-job-secret': FAKE_SECRETS.JOB_INVOKE_SECRET } }), ctx());
     expect(ai.requests.length).toBe(n);
   });
+  it('N4 a JOB_INVOKE_SECRET shorter than 32 characters fails closed (create 503, run 404), logging a code only', async () => {
+    const short = 'x'.repeat(31);
+    expect(secretOk(short, short)).toBe(false);
+    expect(secretOk('y'.repeat(32), 'y'.repeat(32))).toBe(true);
+    const logs: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a: unknown[]) => { logs.push(a); };
+    try {
+      expect(jobInvokeSecret({ JOB_INVOKE_SECRET: short })).toBe(null);
+      expect(jobInvokeSecret({})).toBe(null);
+      process.env.JOB_INVOKE_SECRET = short;
+      expect((await jobsCreate(r('/api/jobs', { method: 'POST', body: { agent: 'orchestrator', prompt: 'x' } }), ctx())).status).toBe(503);
+      const run = await jobsRun(new Request(`${SITE}/x`, { method: 'POST', body: JSON.stringify({ jobId: '00000000-0000-4000-8000-000000000000' }), headers: { 'x-job-secret': short } }), ctx());
+      expect(run.status).toBe(404);
+    } finally { console.error = orig; }
+    expect(logs.some((a) => a[0] === 'job_invoke_secret_too_short')).toBe(true);
+    expect(JSON.stringify(logs)).not.toContain(short);
+  });
   it('jobs refuse to start without the secrets configured (503) and validate input', async () => {
     expect((await jobsCreate(r('/api/jobs', { method: 'POST', body: { agent: 'nope', prompt: 'x' } }), ctx())).status).toBe(400);
     expect((await jobsCreate(r('/api/jobs', { method: 'POST', body: { agent: 'orchestrator', prompt: '' } }), ctx())).status).toBe(400);
@@ -359,5 +386,76 @@ describe('jobs + proposals + approve (AP1–AP9)', () => {
     ].join('\n');
     for (const v of Object.values(FAKE_SECRETS)) expect(bodies).not.toContain(v);
     expect(gh.calls.every((c: any) => c.auth === `Bearer ${FAKE_SECRETS.GITHUB_TOKEN}`)).toBe(true);
+  });
+});
+
+describe('S1 job cost caps (read bytes, tokens, per-turn output)', () => {
+  const agent = getAgent('frontend-engineer')!;
+  const FILE = 'x'.repeat(60) + '\n';
+  const readTurn = (id: string, path = 'public/js/home.js', usage?: Record<string, number>) =>
+    ({ stop_reason: 'tool_use', usage, content: [{ type: 'tool_use', id, name: 'read_file', input: { path } }] });
+  const run = (extra: Record<string, unknown> = {}) => runProposalLoop({
+    client: client(), agent, baseSha: 'a'.repeat(40), userId: 'u', jobId: 'j', task: 'Change something.',
+    readFile: async () => ({ text: FILE, sha: 'b'.repeat(40) }), onProgress: async () => {}, deadline: Date.now() + 60_000, ...extra,
+  });
+
+  it('usageTokens sums input, output, cache writes and cache reads; junk counts as 0', () => {
+    expect(usageTokens({ input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000 } as any)).toBe(1115);
+    expect(usageTokens({ input_tokens: -3, output_tokens: NaN, cache_read_input_tokens: null } as any)).toBe(0);
+    expect(usageTokens(undefined)).toBe(0);
+  });
+  it('per-turn max_tokens is 24k (was 32k) and the default job budget is 400k tokens', async () => {
+    expect(MAX_TURN_OUTPUT_TOKENS).toBe(24_000);
+    expect(MAX_JOB_TOKENS).toBe(400_000);
+    ai.setScript([{ stop_reason: 'end_turn', content: [{ type: 'text', text: 'nothing to do' }] }]);
+    expect((await run()).status).toBe('failed');
+    expect(ai.requests.at(-1).body.max_tokens).toBe(24_000);
+  });
+  it('stops with token_budget once the summed usage passes the cap, nudging the model before that', async () => {
+    const usage = { input_tokens: 140_000, output_tokens: 1_000, cache_read_input_tokens: 10_000 }; // 151k per turn
+    ai.setScript([readTurn('t1', undefined, usage), readTurn('t2', undefined, usage), readTurn('t3', undefined, usage), readTurn('t4', undefined, usage)]);
+    const n = ai.requests.length;
+    const res = await run();
+    expect(res).toMatchObject({ status: 'failed', error: 'token_budget', tokens: 453_000 });
+    expect(ai.requests.length - n).toBe(3); // a 4th call would start at 453k > 400k
+    const third = ai.requests.at(-1).body.messages.at(-1).content;
+    expect(third.at(-1)).toMatchObject({ type: 'text', text: expect.stringMatching(/token budget/) }); // 302k ≥ 75%
+    expect(ai.requests.at(-2).body.messages.at(-1).content.some((b: any) => b.type === 'text')).toBe(false); // 151k < 75%
+  });
+  it('clamps max_tokens to what is left, and a cut-off caused by the clamp is reported as token_budget', async () => {
+    ai.setScript([readTurn('t1', undefined, { input_tokens: 8_000, output_tokens: 0 }), readTurn('t2', undefined, { input_tokens: 8_000, output_tokens: 0 }),
+      { stop_reason: 'max_tokens', content: [{ type: 'text', text: 'cut' }] }]);
+    const n = ai.requests.length;
+    const res = await run({ maxJobTokens: 20_000 });
+    expect(ai.requests.slice(n).map((q: any) => q.body.max_tokens)).toEqual([20_000, 12_000, 4_000]);
+    expect(res).toMatchObject({ status: 'failed', error: 'token_budget' });
+  });
+  it('a max_tokens stop at the normal per-turn cap is still truncated', async () => {
+    ai.setScript([{ stop_reason: 'max_tokens', content: [{ type: 'text', text: 'cut' }] }]);
+    expect(await run()).toMatchObject({ status: 'failed', error: 'truncated' });
+  });
+  it('caps total read_file bytes per job: over the cap → is_error, the model can still propose', async () => {
+    ai.setScript([
+      { stop_reason: 'tool_use', content: [
+        { type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'public/js/home.js' } },
+        { type: 'tool_use', id: 'r2', name: 'read_file', input: { path: 'public/index.html' } },
+      ] },
+      { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'p1', name: 'propose_change', input: { summary: 'S', files: [{ path: 'public/js/home.js', new_content: 'y\n' }] } }] },
+    ]);
+    const progress: string[] = [];
+    const res = await run({ maxReadBytes: 100, onProgress: async (m: string) => { progress.push(m); } });
+    const results = ai.requests.at(-1).body.messages.at(-1).content;
+    expect(results[0]).toMatchObject({ tool_use_id: 'r1', content: FILE });
+    expect(results[1]).toMatchObject({ tool_use_id: 'r2', is_error: true, content: expect.stringMatching(/read limit/) });
+    expect(progress).toEqual(['Read public/js/home.js', 'Drafted a change to 1 file']);
+    expect(res.status).toBe('proposed');
+  });
+  it('the background job records token_budget as a clear job error', async () => {
+    const usage = { input_tokens: 200_000, output_tokens: 1_000 };
+    ai.setScript([readTurn('t1', undefined, usage), readTurn('t2', undefined, usage), readTurn('t3', undefined, usage)]);
+    const { jobId } = await (await jobsCreate(r('/api/jobs', { method: 'POST', body: { agent: 'frontend-engineer', prompt: 'x' } }), ctx())).json();
+    const st = await (await jobsStatus(r(`/api/jobs/${jobId}`), ctx({ id: jobId }))).json();
+    expect(st).toMatchObject({ status: 'failed', error: 'token_budget' });
+    expect(st.progress.at(-1).msg).toBe('Stopped: the job used its token budget (400,000 tokens)');
   });
 });

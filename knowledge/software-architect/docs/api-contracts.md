@@ -64,7 +64,7 @@ We pass TheMealDB's shape through **after validation** (D2), so front-end parser
 Every console row can also return 401 `unauthorized`, 403 `forbidden`, 404 (outside production), 429 (`rate_limited` on chat, `daily_cap`). `POST /api/auth/login` and `/logout` are **removed** (D7). Records gain `job.userId` (who started it) and `proposal.decidedBy` (who approved or rejected), both the verified token `sub`.
 
 ## Proposal file paths
-Writable: `public/`, `src/`, `docs/`, `tests/`, except `public/sw.js`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`. `supabase/**` is never writable. Never `.env*`, never `..`. At most 10 files. Mirrors `checkPath` in `knowledge/agent-console-engineer/examples/02-proposal-tool-loop.mjs` and the CLAUDE.md deny list; the approve function re-checks it server-side.
+Writable: `public/`, `src/`, `docs/`, `tests/`, except `public/sw.js`, `public/manifest.webmanifest`, `public/_headers`, `public/_redirects`, `public/js/matching.js`, `public/js/ui.js`, `public/js/app-shell.js`, `public/css/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` and `tests/helpers/**`. `supabase/**` and `vitest.config.*` are never writable. The server matches the deny list case-insensitively; the schema `pattern` (no flags in JSON Schema) mirrors the lower-case names only. Never `.env*`, never `..`. At most 10 files. Mirrors `checkPath` in `knowledge/agent-console-engineer/examples/02-proposal-tool-loop.mjs` and the CLAUDE.md deny list; the approve function re-checks it server-side.
 
 ## State machines
 ```

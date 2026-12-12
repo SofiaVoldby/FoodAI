@@ -234,7 +234,14 @@ const WRITE_DENY  = [".claude/**", "netlify/**", "netlify.toml", "package.json",
                      "supabase/**",                            // SQL migrations, RLS, role guard
                      "public/auth/**", "public/js/auth/**",    // sign-in/up, reset, callback
                      "public/console/**", "public/js/console/**", // the UI approvals go through
-                     "public/vendor/**"];                      // vendored supabase-js
+                     "public/vendor/**",                       // vendored supabase-js
+                     "public/_headers", "public/_redirects",   // routing + CSP (doc 07 F4)
+                     "public/js/matching.js",                  // generated copy of the server module
+                     "public/manifest.webmanifest",            // PWA install identity
+                     // shared code and styles the auth and console pages load (Argus B1, 2026-12-12)
+                     "public/js/ui.js", "public/js/app-shell.js", "public/css/**",
+                     "tests/helpers/**", "vitest.config.*"];   // run automatically in CI (Argus S2)
+// DENY globs match case-insensitively (Argus S4): "public/Console/x.js" is refused.
 const READ_ALLOW  = [...WRITE_ALLOW, "README.md", "netlify.toml", "package.json"];
 ```
 

@@ -588,6 +588,13 @@ Quotes from [api-keys](https://supabase.com/docs/guides/getting-started/api-keys
 | **`public/auth/**`, `public/js/auth/**`** (D7) | Sign-in, sign-up, reset and callback pages and logic |
 | **`public/console/**`, `public/js/console/**`** (D7) | The UI that approvals happen through |
 | **`public/vendor/**`** (D7) | The auth library itself |
+| `public/_headers`, `public/_redirects` | Netlify routing and the CSP (F4) |
+| `public/js/matching.js` | Generated copy of the server's matching module |
+| `public/manifest.webmanifest` | The PWA's install identity (`id`, `start_url`, `scope`) |
+| `public/js/ui.js`, `public/js/app-shell.js`, `public/css/**` | Shared code and styles that the auth and console pages load too (Argus B1, 2026-12-12) |
+| `tests/helpers/**`, `vitest.config.*` | Run automatically in CI and locally, next to env vars (Argus S2) |
+
+Every deny glob matches case-insensitively (Argus S4), so `public/Console/x.js` is refused like `public/console/x.js`.
 
 Changes to the deny list need sign-off from security-expert and agent-console-engineer, plus the lead.
 

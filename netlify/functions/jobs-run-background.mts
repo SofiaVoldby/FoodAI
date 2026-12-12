@@ -9,11 +9,12 @@ import { getAgent } from './_lib/agents.ts';
 import { casUpdate, store, STORES } from './_lib/blobs.ts';
 import { makeClient } from './_lib/claude.ts';
 import { makeGitHub, type GitHub } from './_lib/github.ts';
-import { runProposalLoop, type Job, type Proposal } from './_lib/jobs.ts';
+import { jobInvokeSecret, MAX_JOB_TOKENS, MIN_JOB_SECRET_LENGTH, runProposalLoop, type Job, type Proposal } from './_lib/jobs.ts';
 
 const sha = (s: string) => createHash('sha256').update(s).digest();
-export const secretOk = (given: string | null, expected: string | undefined) =>
-  !!given && !!expected && timingSafeEqual(sha(given), sha(expected));
+/** Timing-safe compare. A configured secret shorter than MIN_JOB_SECRET_LENGTH never matches (N4: fail closed). */
+export const secretOk = (given: string | null, expected: string | null | undefined) =>
+  !!given && !!expected && expected.length >= MIN_JOB_SECRET_LENGTH && timingSafeEqual(sha(given), sha(expected));
 
 export function makeHandler(deps: { client?: (ctx?: string) => Anthropic; github?: (ctx?: string) => GitHub; budgetMs?: number } = {}) {
   const clientFactory = deps.client ?? ((ctx?: string) => makeClient({ timeout: 10 * 60_000, maxRetries: 2 }, ctx));
@@ -21,7 +22,7 @@ export function makeHandler(deps: { client?: (ctx?: string) => Anthropic; github
   return async (req: Request, context: Ctx): Promise<Response> => {
     // Same 404-outside-production gate as every console route (D4: no env scopes, so the secret exists in previews).
     if (consoleHidden(context)) return new Response(null, { status: 404 });
-    if (req.method !== 'POST' || !secretOk(req.headers.get('x-job-secret'), process.env.JOB_INVOKE_SECRET)) {
+    if (req.method !== 'POST' || !secretOk(req.headers.get('x-job-secret'), jobInvokeSecret())) {
       return new Response(null, { status: 404 });
     }
     let jobId = '';
@@ -72,8 +73,13 @@ export function makeHandler(deps: { client?: (ctx?: string) => Anthropic; github
         onProgress: async (msg) => { await update({}, msg); },
         deadline: Date.now() + (deps.budgetMs ?? 13 * 60_000),
       });
+      console.log('jobs_tokens', job.id, result.tokens); // cost trail: ids and counts only
       if (result.status === 'failed') {
-        const text = { agent_declined: 'The agent declined this request', truncated: 'The reply was cut off', timeout: 'Ran out of time', no_proposal: 'The agent finished without proposing a change' }[result.error] ?? 'Failed';
+        const text = {
+          agent_declined: 'The agent declined this request', truncated: 'The reply was cut off', timeout: 'Ran out of time',
+          no_proposal: 'The agent finished without proposing a change',
+          token_budget: `Stopped: the job used its token budget (${MAX_JOB_TOKENS.toLocaleString('en-US')} tokens)`,
+        }[result.error] ?? 'Failed';
         return fail(result.error, text);
       }
       await store(STORES.proposals).setJSON(`proposal/${result.proposal.id}`, result.proposal, { onlyIfNew: true });

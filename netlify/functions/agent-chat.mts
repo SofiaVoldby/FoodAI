@@ -3,7 +3,7 @@
 // Owner: agent-console-engineer. Reviewer: security-expert.
 import type Anthropic from '@anthropic-ai/sdk';
 import { requireRole } from './_lib/auth.ts';
-import { consoleHidden, errorResponse, methodNotAllowed, originGuard, readJson, type Ctx } from './_lib/http.ts';
+import { consoleHidden, errorResponse, methodNotAllowed, originGuard, readJson, SECURITY_HEADERS, type Ctx } from './_lib/http.ts';
 import { getAgent } from './_lib/agents.ts';
 import { makeClient, systemBlocks } from './_lib/claude.ts';
 import { supportsAdaptiveThinking } from './_lib/models.ts';
@@ -69,8 +69,10 @@ export function makeHandler(clientFactory: (deployContext?: string) => Anthropic
         }
       },
     });
+    // N3: same headers as every JSON response (nosniff, CSP default-src 'none', no-referrer). The console reads this
+    // stream with fetch(), which a response CSP doesn't restrict; it only stops the stream rendering as a document.
     return new Response(body, {
-      headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+      headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS },
     });
   };
 }

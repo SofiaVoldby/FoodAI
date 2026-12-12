@@ -93,7 +93,7 @@ npm run dev              # build + `netlify dev` on http://localhost:8888
 | `MEALDB_TIER` | recipes | no | `premium` switches to the v2 API (supporter key required). Default: v1 |
 | `ANTHROPIC_API_KEY` | Agents page (chat + jobs) | **yes** | Claude API key. Server only |
 | `GITHUB_TOKEN` | Agents page (read repo, commit on Approve) | **yes** | Fine-grained PAT for `sofiavoldby/foodai` only, **Contents: read and write**, nothing else (D5). Set an expiry |
-| `JOB_INVOKE_SECRET` | Agents page (jobs) | **yes** | Random string (e.g. 32+ bytes). Lets `/api/jobs` start the background function |
+| `JOB_INVOKE_SECRET` | Agents page (jobs) | **yes** | Random string, **at least 32 characters** (e.g. `openssl rand -hex 32`). Lets `/api/jobs` start the background function. Shorter or missing: jobs fail closed (`503 jobs_unavailable`, log code `job_invoke_secret_too_short`) |
 | `GITHUB_REPO` | Agents page | no | Optional. `owner/name`, default `sofiavoldby/foodai` |
 | `GITHUB_BRANCH` | Agents page | no | Optional. Default `main` (D3) |
 | `AGENT_DAILY_JOB_LIMIT` / `AGENT_DAILY_CHAT_LIMIT` | Agents page | no | Optional site-wide daily caps (defaults 30 / 300). Cost control |
@@ -117,5 +117,5 @@ tests/unit/              Vitest     tests/e2e/   Playwright (node:test)     test
 ## Rules that keep it safe
 
 - Agents propose, humans approve. Agent changes reach `main` only through **Approve** on the Agents page.
-- The Agents page **cannot** change these paths (server-enforced): `.claude/**`, `netlify/**`, `netlify.toml`, `package*.json`, `scripts/**`, `.github/**`, `**/.env*`, `public/sw.js`, `public/_headers`, `public/_redirects`, `public/js/matching.js`, `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`.
+- The Agents page **cannot** change these paths (server-enforced, matched case-insensitively): `.claude/**`, `netlify/**`, `netlify.toml`, `package*.json`, `scripts/**`, `.github/**`, `tests/helpers/**`, `vitest.config.*`, `**/.env*`, `public/sw.js`, `public/manifest.webmanifest`, `public/_headers`, `public/_redirects`, `public/js/matching.js`, `public/js/ui.js`, `public/js/app-shell.js`, `public/css/**`, `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`.
 - Roles live only in `public.profiles` and are changed only by the lead in SQL (D8, D10).

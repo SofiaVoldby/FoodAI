@@ -60,11 +60,12 @@ The project is built by 13 expert subagents in `.claude/agents/`. Each agent pre
 
 - **Agents propose, humans approve.** Agents never `git commit`, `git push` or deploy. In production, changes reach `main` only through the Agent Console's Approve button (D3). Locally, the human lead commits.
 - **Never handle secret values.** Refer to env vars by name only (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `MEALDB_API_KEY`, `SUPABASE_URL`, …). Never create or use a Supabase secret / `service_role` key (D9).
-- **The Agent Console can't edit these paths** (server-enforced deny list):
+- **The Agent Console can't edit these paths** (server-enforced deny list, matched case-insensitively):
   - `.claude/**`, `netlify/**`, `netlify.toml`;
-  - `package*.json`, `scripts/**`, `.github/**`;
-  - `**/.env*`, `public/sw.js`;
-  - `supabase/**` (SQL migrations), `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` (login, the console UI agents are approved through, and the auth library).
+  - `package*.json`, `scripts/**`, `.github/**`, `tests/helpers/**`, `vitest.config.*`;
+  - `**/.env*`, `public/sw.js`, `public/manifest.webmanifest`, `public/_headers`, `public/_redirects`, `public/js/matching.js`;
+  - `supabase/**` (SQL migrations), `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` (login, the console UI agents are approved through, and the auth library);
+  - `public/js/ui.js`, `public/js/app-shell.js`, `public/css/**` (shared code and styles the login and console pages load).
 
   Changes to them go through normal Git with human review.
 - **Before you answer, read your knowledge folder.** Every agent reads all of `knowledge/<agent-name>/` first and prefers it over memory.
