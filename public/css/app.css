@@ -180,10 +180,10 @@ textarea { min-height: 96px; resize: vertical; line-height: 1.45; }
 
 /* Score ring: conic gradient driven by --score (set via CSSOM, CSP-safe) */
 .score { position: absolute; top: var(--space-3); right: var(--space-3); display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
-  background: conic-gradient(var(--tint) calc(var(--score, 0) * 1%), rgb(255 255 255 / 0.35) 0); box-shadow: var(--shadow-float); }
+  background: conic-gradient(var(--tint) calc(var(--score, 0) * 1%), rgb(255 255 255 / 0.35) 0); box-shadow: 0 0 0 3px var(--surface), var(--shadow-float); } /* surface halo keeps the ring distinct on any photo */
 .score::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--surface); }
-.score span { position: relative; font: var(--weight-bold) 1.0625rem/1 var(--font-rounded); color: var(--label); text-align: center; }
-.score small { display: block; font-size: 0.625rem; font-weight: var(--weight-semibold); color: var(--label-secondary); margin-top: 1px; }
+.score span { position: relative; font: var(--weight-bold) 1rem/1 var(--font-rounded); color: var(--label); text-align: center; }
+.score small { display: block; font-size: 0.6875rem; font-weight: var(--weight-semibold); color: var(--label-secondary); margin-top: 2px; }
 .score.inline { position: relative; top: 0; right: 0; width: 84px; height: 84px; flex: none; }
 .score.inline span { font-size: 1.375rem; }
 
