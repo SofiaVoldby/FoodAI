@@ -7,15 +7,22 @@ export class GitHubError extends Error { constructor(public status: number, publ
 
 export function repoConfig(env: Env, deployContext?: string) {
   const full = env.GITHUB_REPO?.includes('/') ? env.GITHUB_REPO : `${env.GITHUB_OWNER || 'sofiavoldby'}/${env.GITHUB_REPO || 'foodai'}`;
-  if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(full)) throw new Error('GITHUB_REPO is invalid');
-  // GITHUB_API_URL lets QA point at a mock or sandbox. Plain http is accepted only in the local dev context.
-  const api = (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
-  if (!api.startsWith('https://') && !(deployContext === 'dev' && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(api))) {
+  if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(full) || /\/\.{1,2}$/.test(full)) throw new Error('GITHUB_REPO is invalid');
+  // GITHUB_API_URL / GITHUB_WEB_URL let QA point at a local mock, and are honoured ONLY in the local `dev` context
+  // (Argus review 2026-12-12). Everywhere else the host is pinned to api.github.com, so a stray env var (D4: no env
+  // scopes) can't send GITHUB_TOKEN elsewhere. A sandbox test in production uses GITHUB_REPO + a sandbox-only PAT.
+  const dev = deployContext === 'dev';
+  const api = ((dev && env.GITHUB_API_URL) || 'https://api.github.com').replace(/\/+$/, '');
+  if (!api.startsWith('https://') && !(dev && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(api))) {
     throw new Error('GITHUB_API_URL must be https');
   }
   const branch = env.GITHUB_BRANCH || 'main';
-  if (!/^[A-Za-z0-9._/-]{1,100}$/.test(branch)) throw new Error('GITHUB_BRANCH is invalid');
-  return { api, repo: full, branch, webBase: env.GITHUB_WEB_URL || 'https://github.com' };
+  if (!/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || branch.split('/').some((s) => s === '' || s === '.' || s === '..')) {
+    throw new Error('GITHUB_BRANCH is invalid');
+  }
+  const webBase = ((dev && env.GITHUB_WEB_URL) || 'https://github.com').replace(/\/+$/, '');
+  if (!/^https?:\/\//.test(webBase)) throw new Error('GITHUB_WEB_URL must be http(s)');
+  return { api, repo: full, branch, webBase };
 }
 
 export function makeGitHub(env: Env, deployContext?: string, fetchImpl: typeof fetch = fetch) {

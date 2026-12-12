@@ -24,7 +24,7 @@ export function validateChat(body: Record<string, unknown> | undefined) {
   return msgs.at(-1).role === 'user' ? (msgs as { role: 'user' | 'assistant'; content: string }[]) : null; // no prefill
 }
 
-export function makeHandler(clientFactory: () => Anthropic = () => makeClient({ timeout: 50_000, maxRetries: 1 })) {
+export function makeHandler(clientFactory: (deployContext?: string) => Anthropic = (c) => makeClient({ timeout: 50_000, maxRetries: 1 }, c)) {
   return async (req: Request, context: Ctx): Promise<Response> => {
     const hidden = consoleHidden(context);
     if (hidden) return hidden;
@@ -42,7 +42,7 @@ export function makeHandler(clientFactory: () => Anthropic = () => makeClient({ 
     const budget = await takeBudget('chats', auth.userId);
     if (!budget.ok) return errorResponse(429, budget.reason);
 
-    const client = clientFactory();
+    const client = clientFactory(context?.deploy?.context);
     const enc = new TextEncoder();
     const sse = (o: unknown) => enc.encode(`data: ${JSON.stringify(o)}\n\n`);
     const body = new ReadableStream({

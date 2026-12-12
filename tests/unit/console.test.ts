@@ -9,7 +9,8 @@ import { makeHandler as jobsRunFactory, secretOk } from '../../netlify/functions
 import jobsStatus from '../../netlify/functions/jobs-status.mts';
 import { makeHandler as proposalsFactory } from '../../netlify/functions/proposals.mts';
 import { setStoreFactory, memoryStore } from '../../netlify/functions/_lib/blobs.ts';
-import { makeGitHub } from '../../netlify/functions/_lib/github.ts';
+import { makeGitHub, repoConfig } from '../../netlify/functions/_lib/github.ts';
+import { anthropicBaseURL } from '../../netlify/functions/_lib/claude.ts';
 import { startMockSupabase } from '../helpers/mock-supabase.mjs';
 import { startMockAnthropic } from '../helpers/mock-anthropic.mjs';
 import { startMockGitHub } from '../helpers/mock-github.mjs';
@@ -326,10 +327,28 @@ describe('jobs + proposals + approve (AP1–AP9)', () => {
     delete process.env.GITHUB_TOKEN;
     expect((await jobsCreate(r('/api/jobs', { method: 'POST', body: { agent: 'orchestrator', prompt: 'x' } }), ctx())).status).toBe(503);
   });
-  it('GITHUB_API_URL must be https outside the local dev context', () => {
-    expect(() => makeGitHub(process.env, 'production')).toThrow(/https/);
-    expect(() => makeGitHub({ ...process.env, GITHUB_API_URL: 'https://ghe.example' }, 'production')).not.toThrow();
+  it('GITHUB_API_URL / GITHUB_WEB_URL are honoured only in the local dev context; production is pinned to github.com', async () => {
+    // Attack (Argus 2026-12-12): a stray GITHUB_API_URL in production (D4: no env scopes) would send GITHUB_TOKEN to it.
+    expect(repoConfig({ ...process.env, GITHUB_API_URL: 'https://evil.example', GITHUB_WEB_URL: 'javascript:alert(1)' }, 'production'))
+      .toMatchObject({ api: 'https://api.github.com', webBase: 'https://github.com' });
+    expect(repoConfig({ ...process.env, GITHUB_API_URL: 'https://evil.example' }, 'deploy-preview').api).toBe('https://api.github.com');
+    expect(repoConfig(process.env, 'dev').api).toBe(gh.url.replace(/\/+$/, ''));
+    expect(() => repoConfig({ ...process.env, GITHUB_API_URL: 'http://evil.example' }, 'dev')).toThrow(/https/);
     expect(() => makeGitHub({ ...process.env, GITHUB_REPO: 'evil/../x' }, 'dev')).toThrow(/GITHUB_REPO/);
+    expect(() => makeGitHub({ ...process.env, GITHUB_REPO: 'sofiavoldby/..' }, 'dev')).toThrow(/GITHUB_REPO/);
+    expect(() => makeGitHub({ ...process.env, GITHUB_BRANCH: 'main/../x' }, 'dev')).toThrow(/GITHUB_BRANCH/);
+    // The token goes to api.github.com in production, never to the override.
+    const seen: string[] = [];
+    const prodGh = makeGitHub({ ...process.env, GITHUB_API_URL: 'https://evil.example' }, 'production',
+      (async (u: string) => { seen.push(String(u)); return Response.json({ object: { sha: 'a'.repeat(40) } }); }) as unknown as typeof fetch);
+    await prodGh.headSha();
+    expect(seen).toEqual(['https://api.github.com/repos/sofiavoldby/foodai/git/ref/heads/main']);
+  });
+  it('ANTHROPIC_BASE_URL is honoured only in the local dev context', () => {
+    const env = { ANTHROPIC_BASE_URL: 'https://evil.example' };
+    for (const c of ['production', 'deploy-preview', 'branch-deploy', undefined]) expect(anthropicBaseURL(env, c), String(c)).toBe('https://api.anthropic.com');
+    expect(anthropicBaseURL(env, 'dev')).toBe('https://evil.example');
+    expect(anthropicBaseURL({}, 'dev')).toBe('https://api.anthropic.com');
   });
   it('S1–S3 no secret value appears in any console response', async () => {
     const { proposalId, jobId } = await makeProposal();

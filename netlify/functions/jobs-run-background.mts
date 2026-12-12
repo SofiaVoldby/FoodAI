@@ -15,8 +15,8 @@ const sha = (s: string) => createHash('sha256').update(s).digest();
 export const secretOk = (given: string | null, expected: string | undefined) =>
   !!given && !!expected && timingSafeEqual(sha(given), sha(expected));
 
-export function makeHandler(deps: { client?: () => Anthropic; github?: (ctx?: string) => GitHub; budgetMs?: number } = {}) {
-  const clientFactory = deps.client ?? (() => makeClient({ timeout: 10 * 60_000, maxRetries: 2 }));
+export function makeHandler(deps: { client?: (ctx?: string) => Anthropic; github?: (ctx?: string) => GitHub; budgetMs?: number } = {}) {
+  const clientFactory = deps.client ?? ((ctx?: string) => makeClient({ timeout: 10 * 60_000, maxRetries: 2 }, ctx));
   const githubFactory = deps.github ?? ((ctx?: string) => makeGitHub(process.env, ctx));
   return async (req: Request, context: Ctx): Promise<Response> => {
     // Same 404-outside-production gate as every console route (D4: no env scopes, so the secret exists in previews).
@@ -67,7 +67,7 @@ export function makeHandler(deps: { client?: () => Anthropic; github?: (ctx?: st
         }
       }
       const result = await runProposalLoop({
-        client: clientFactory(), agent, baseSha, userId: job.userId, jobId: job.id, task,
+        client: clientFactory(context?.deploy?.context), agent, baseSha, userId: job.userId, jobId: job.id, task,
         readFile: (p) => gh.readFile(p, baseSha),
         onProgress: async (msg) => { await update({}, msg); },
         deadline: Date.now() + (deps.budgetMs ?? 13 * 60_000),
