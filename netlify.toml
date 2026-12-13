@@ -80,3 +80,4 @@
   from = "/agents"
   to = "/console/"
   status = 301
+  force = true   # an agent-written public/agents/index.html must never shadow this link (security review)

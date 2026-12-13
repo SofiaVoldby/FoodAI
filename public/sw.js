@@ -20,8 +20,9 @@
 //      gets a script-free offline page built inside this file, not the cached offline.html.
 //   2. Every other same-origin static GET (this includes the shared deny-listed files /js/ui.js, /js/app-shell.js,
 //      /js/auth/client.js, /vendor/**, /css/**) is NETWORK-FIRST. The cache is only a fallback when the network fails.
-//   3. If the requesting client (clientId/resultingClientId, else request.referrer) is a /console or /auth page, or
-//      cannot be identified, the cache fallback is skipped too: network only.
+//   3. For subresources: if the requesting page (clientId, else request.referrer) is a /console or /auth page, or
+//      cannot be identified, the cache fallback is skipped too: network only. Navigations are judged by their target
+//      URL alone (rule 1), never by a client lookup.
 // Result: a planted copy can only ever reach a public recipe page while the device is offline, and public page
 // scripts are agent-writable anyway, so no new capability. Console and sign-in always get network bytes.
 // Trade-off: /auth/ screens are not available offline (they show the offline page); public recipe screens are.
@@ -95,10 +96,10 @@ function isPrivilegedPath(pathname) {
     (p.startsWith('/js/auth/') && p !== '/js/auth/client.js') || p === '/manifest.webmanifest');
 }
 
-// Is the page that made this request a /console or /auth page (or unknown)? Unknown counts as yes (fail closed).
+// Subresources only: is the page that made this request a /console or /auth page (or unknown)? Unknown = yes (fail closed).
 async function fromPrivilegedClient(event) {
   let pageUrl = '';
-  const id = event.clientId || event.resultingClientId;
+  const id = event.clientId;
   if (id) {
     try { pageUrl = (await self.clients.get(id))?.url ?? ''; } catch { /* fall through to referrer */ }
   }
@@ -116,10 +117,11 @@ async function staticNetworkFirst(event) {
   try {
     return await fetch(req);
   } catch (err) {
-    if (await fromPrivilegedClient(event)) {
-      if (req.mode === 'navigate') return offlineStub();
-      throw err;
-    }
+    // Navigations: the new page IS the target URL, already checked by isPrivilegedPath() in the fetch handler, so no
+    // client lookup. (event.clientId on a navigation is the page navigated FROM, and Chromium's
+    // clients.get(resultingClientId) waits for the page this very response creates: a cold offline launch hung.
+    // Observed 2026-12-13, security review.)
+    if (req.mode !== 'navigate' && await fromPrivilegedClient(event)) throw err;
     const hit = await caches.match(req, { cacheName: SHELL, ignoreSearch: req.mode === 'navigate' });
     if (hit) return hit;
     if (req.mode === 'navigate') return (await caches.match('/offline.html', { cacheName: SHELL })) ?? offlineStub();
