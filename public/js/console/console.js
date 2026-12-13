@@ -264,7 +264,7 @@ function diffTable(patch) {
     else if (line.startsWith('-')) rows.push(el('tr', { class: 'del' }, el('td', { class: 'num', text: oldN++ }), el('td', { class: 'num' }), el('td', { class: 'kind', text: '− removed' }), el('td', { text: line.slice(1) })));
     else if (line.startsWith(' ')) rows.push(el('tr', {}, el('td', { class: 'num', text: oldN++ }), el('td', { class: 'num', text: newN++ }), el('td', { class: 'kind', text: 'unchanged' }), el('td', { text: line.slice(1) })));
   }
-  return el('div', { class: 'diff-wrap' }, el('table', { class: 'diff' },
+  return el('div', { class: 'diff-wrap', tabindex: '0', role: 'region', 'aria-label': 'Proposed changes (scrollable)' }, el('table', { class: 'diff' },
     el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: 'Old line' }), el('th', { scope: 'col', text: 'New line' }), el('th', { scope: 'col', text: 'Change' }), el('th', { scope: 'col', text: 'Code' }))),
     el('tbody', {}, ...rows)));
 }
@@ -383,6 +383,8 @@ async function init() {
   $('approve-cancel').addEventListener('click', () => { if (!committing) $('approve-dialog').close(); });
   // Esc fires `cancel`: block it while the commit is in flight, so the outcome always shows in the dialog.
   $('approve-dialog').addEventListener('cancel', (e) => { if (committing) e.preventDefault(); });
+  // Chromium's CloseWatcher lets a repeated Esc skip `cancel`; stop the key itself while committing.
+  $('approve-dialog').addEventListener('keydown', (e) => { if (committing && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } });
   $('approve-dialog').addEventListener('close', () => $('approve-btn')?.focus());
 
   const state = await shell;
