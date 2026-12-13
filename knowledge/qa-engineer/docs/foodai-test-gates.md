@@ -40,6 +40,6 @@ Source: `docs/05-testing-and-accessibility.md` (project), built on the Playwrigh
 - RLS: own row only; no insert/update/delete as `authenticated`; role change blocked even if grants and a policy are added (trigger); signup trigger always writes `role = 'user'`.
 - Sign-up and reset never reveal whether an email has an account (same neutral UI message). The doc caveat: `signUp` returns an obfuscated user only when both email and phone confirmation are enabled; otherwise `User already registered` comes back, so the UI must map both to the neutral message.
 - Google: redirect to `/auth/v1/authorize` with `provider=google` and a `code_challenge` (PKCE); callback exchanges the code; errors are shown in `role="alert"`; Deploy Preview redirect is refused by the Supabase allow-list (manual).
-- Approve re-checks the allow-list (try `.claude/agents/x.md`, `netlify.toml`, `supabase/**`, `public/auth/**`, `public/vendor/**`, `../x`, `public/sw.js`).
+- Approve re-checks the allow-list (try `.claude/agents/x.md`, `netlify.toml`, `supabase/**`, `public/auth/**`, `public/vendor/**`, `../x`, `public/sw.js`, and any root-level script: `public/evil-sw.js`, `public/x.MJS`, `public/x.cjs`; `public/js/new.js` stays allowed).
 - Double Approve produces one commit; stale proposals are refused. Approve as `user` is 403 with zero GitHub calls.
 - No secret value or bearer token appears in any response or log.

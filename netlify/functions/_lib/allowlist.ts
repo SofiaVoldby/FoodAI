@@ -72,25 +72,54 @@ const RISKS: [RegExp, string][] = [
   [/\b(?:window\.|document\.)?location\s*(?:\.href)?\s*=|location\.(assign|replace)\(/, 'navigates the page programmatically'],
   [/<script\b|<iframe\b|<object\b|<embed\b/i, 'adds a script, iframe or embed tag'],
   [/\beval\s*\(|new\s+Function\s*\(|import\s*\(/, 'evaluates or imports code dynamically'],
-  [/https?:\/\/(?!www\.themealdb\.com)[a-z0-9.-]+\.[a-z]{2,}/i, 'references an external URL'],
+  // Absolute URLs to any host but TheMealDB, including IP literals (`http://10.0.0.1`, `http://[::1]`), single-label
+  // hosts and the WHATWG-tolerated `https:\\evil` / `https:/evil` spellings. The host must END at `www.themealdb.com`,
+  // so `www.themealdb.com.evil.example` and `www.themealdb.com@evil.example` are flagged too.
+  [/\b(?:https?|wss?|ftp):[\/\\]*(?!www\.themealdb\.com(?=[\/?#'"`\s)\]]|$))[\w[]/i, 'references an external URL'],
+  // Protocol-relative `//host` inside a string, template or url(...). Anchored on the opening quote or bracket so
+  // ordinary `//` comments are not flagged.
+  [/(?:['"`(]\s*|=)[\/\\]{2,}(?!www\.themealdb\.com(?=[\/?#'"`\s)\]]|$))[\w[]/i, 'references an external URL (protocol-relative //host)'],
   [/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=/, 'writes HTML from strings'],
   [/serviceWorker\.register|navigator\.serviceWorker/, 'touches the service worker'],
   // B1 follow-up: /sw.js serves cached same-origin files cache-first, including the deny-listed scripts the auth and
   // console pages load. Any page script can write Cache Storage, so a write there can replace them.
-  [/\bcaches\s*[.[]|CacheStorage|\bself\.caches\b/, 'writes or reads Cache Storage (the service worker serves the auth and console scripts from it)'],
+  // Covers caches.open / caches?.open / self.caches['open'] / window["caches"] / const { caches } = self.
+  [/\bcaches\s*(?:\?\.|\.|\[)|\.\s*caches\b|['"`]caches['"`]|\{[^}]*\bcaches\b[^}]*\}\s*=|\bCacheStorage\b/, 'writes or reads Cache Storage (the service worker serves the auth and console scripts from it)'],
 ];
 // S3 (Argus 2026-12-12): characters that render as nothing (or reorder text) in the diff, so the code a reviewer
 // reads is not the code that runs ("Trojan Source", CVE-2021-42574). Flagged when the change ADDS any, with the
 // first line, because an unchanged BOM or ZWJ in the old file is not news.
 const INVISIBLES: [RegExp, string][] = [
-  [/[\u202A-\u202E\u2066-\u2069]/g, 'contains bidirectional text control characters (U+202A–202E, U+2066–2069) that can make the diff show different code than what runs'],
-  [/[\u200B-\u200D\u2060\uFEFF]/g, 'contains zero-width characters (U+200B–200D, U+2060, U+FEFF) that are invisible in the diff'],
+  [/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g,
+    'contains bidirectional text control characters or marks (U+061C, U+200E, U+200F, U+202A–202E, U+2066–2069) that can make the diff show different code than what runs'],
+  // S3 gaps (Argus re-review): soft hyphen, Mongolian vowel separator, invisible math operators, and the tag block
+  // U+E0000–E007F, which is outside the BMP, so it is matched as its UTF-16 surrogate pair (no `u` flag here).
+  [/[\u00AD\u180E\u200B-\u200D\u2060-\u2064\uFEFF]|\uDB40[\uDC00-\uDC7F]/g,
+    'contains zero-width characters and other invisible characters (U+00AD, U+180E, U+200B–200D, U+2060–2064, U+FEFF, tags U+E0000–E007F) that are invisible in the diff'],
+  // Hangul fillers render as blank space but are valid JavaScript identifier characters: an "invisible" variable.
+  [/[\u115F\u1160\u3164\uFFA0]/g,
+    'contains Hangul filler characters (U+115F, U+1160, U+3164, U+FFA0) that look like blank space but can be JavaScript identifiers'],
 ];
 const count = (re: RegExp, s: string) => s.match(re)?.length ?? 0;
 
-export function riskFlags(newContent: string, oldContent = ''): string[] {
+// Test files run automatically (`vitest run` in CI and on developer machines) next to env vars and the developer's
+// home directory, so for tests/** we also flag process, environment, file-system, OS and network access.
+const TEST_RISKS: [RegExp, string][] = [
+  [/\bchild_process\b|(?<![.\w])(?:execSync|execFileSync|execFile|spawnSync|spawn|fork)\s*\(/, 'test runs shell commands or child processes (child_process)'],
+  [/\bprocess\s*(?:\?\.|\.)\s*env\b|\bprocess\s*\[\s*['"`]env['"`]\s*\]|\{[^}]*\benv\b[^}]*\}\s*=\s*(?:globalThis\.)?process\b/, 'test reads environment variables (process.env holds secrets in CI)'],
+  [/['"`](?:node:)?fs(?:\/promises)?['"`]/, 'test imports the file system module (node:fs)'],
+  [/\b(?:writeFile|appendFile|createWriteStream|copyFile|rename|unlink|rmdir|rm|mkdir|symlink|chmod|truncate|cp)(?:Sync)?\s*\(/, 'test writes, moves or deletes files'],
+  [/['"`](?:node:)?os['"`]|\bhomedir\s*\(|\buserInfo\s*\(/, 'test reads the home directory or OS user details (where local credentials live)'],
+  // fetch with a literal same-origin path or a literal loopback URL is fine; any other target is flagged.
+  [/\bfetch\s*\(\s*(?!['"`](?:\/(?![\/\\])|https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?![\w.-])))|\b(?:https?|http2|net|tls|dgram)\s*\.\s*(?:request|get|connect|createConnection)\s*\(|['"`](?:node:)?(?:net|tls|dgram|http2|dns)['"`]|\bundici\b|\bnew\s+WebSocket\s*\(|\bXMLHttpRequest\b|\bsendBeacon\b/,
+    'test makes network requests to a host that is not a literal loopback or same-origin path (check every target is a local mock)'],
+];
+
+/** Risk flags shown next to the diff. `filePath` (repo-relative) enables the extra checks for tests/**. */
+export function riskFlags(newContent: string, oldContent = '', filePath = ''): string[] {
   const out: string[] = [];
-  for (const [re, why] of RISKS) if (re.test(newContent) && !re.test(oldContent)) out.push(why);
+  const rules = /^tests\//.test(filePath) ? [...RISKS, ...TEST_RISKS] : RISKS;
+  for (const [re, why] of rules) if (re.test(newContent) && !re.test(oldContent)) out.push(why);
   const oldLines = new Set(oldContent.split('\n'));
   for (const [re, why] of INVISIBLES) {
     if (count(re, newContent) <= count(re, oldContent)) continue;

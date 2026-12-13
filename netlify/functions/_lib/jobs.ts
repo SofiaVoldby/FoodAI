@@ -102,17 +102,34 @@ export function jobInvokeSecret(env: Record<string, string | undefined> = proces
   return v;
 }
 
+/** Thrown when the loop throws midway (API error, GitHub read error, Blobs write error). Carries the tokens already
+ * spent so the caller can still log the cost trail (Argus note). `cause` is the original error. */
+export class ProposalLoopError extends Error {
+  constructor(cause: unknown, readonly tokens: number) {
+    super('proposal_loop_failed', { cause });
+    this.name = 'ProposalLoopError';
+  }
+}
+
 export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
+  const meter = { tokens: 0 };
+  try {
+    return await proposalLoop(d, meter);
+  } catch (err) {
+    throw new ProposalLoopError(err, meter.tokens);
+  }
+}
+
+async function proposalLoop(d: RunDeps, meter: { tokens: number }): Promise<RunResult> {
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: d.task }];
   const maxTurns = d.maxTurns ?? MAX_TURNS;
   const tokenCap = d.maxJobTokens ?? MAX_JOB_TOKENS;
   const readCap = d.maxReadBytes ?? MAX_JOB_READ_BYTES;
-  let tokens = 0;
   let readBytes = 0;
-  const failed = (error: string): RunResult => ({ status: 'failed', error, tokens });
+  const failed = (error: string): RunResult => ({ status: 'failed', error, tokens: meter.tokens });
   for (let turn = 0; turn < maxTurns; turn++) {
     if (Date.now() > d.deadline) return failed('timeout');
-    const left = tokenCap - tokens;
+    const left = tokenCap - meter.tokens;
     if (left < MIN_TURN_TOKENS) return failed('token_budget');
     const maxTokens = Math.min(MAX_TURN_OUTPUT_TOKENS, left);
     const msg = await d.client.messages.stream({
@@ -126,7 +143,7 @@ export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
       messages,
     } as Anthropic.MessageStreamParams).finalMessage();
 
-    tokens += usageTokens(msg.usage);
+    meter.tokens += usageTokens(msg.usage);
     if (msg.stop_reason === 'refusal') return failed('agent_declined');
     // never run a truncated tool input; if the budget clamp caused the cut, say so
     if (msg.stop_reason === 'max_tokens') return failed(maxTokens < MAX_TURN_OUTPUT_TOKENS ? 'token_budget' : 'truncated');
@@ -161,7 +178,7 @@ export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
         for (const f of input.files as { path: string; new_content: string }[]) {
           const base = await d.readFile(f.path);
           const { patch, additions, deletions } = fileDiff(f.path, base?.text ?? null, f.new_content, d.baseSha);
-          files.push({ path: f.path, baseBlobSha: base?.sha ?? null, newContent: f.new_content, patch, additions, deletions, isNew: !base, warnings: riskFlags(f.new_content, base?.text ?? '') });
+          files.push({ path: f.path, baseBlobSha: base?.sha ?? null, newContent: f.new_content, patch, additions, deletions, isNew: !base, warnings: riskFlags(f.new_content, base?.text ?? '', f.path) });
           patches.push(patch);
         }
         if (files.every((f) => f.additions === 0 && f.deletions === 0)) { fail('the proposed content is identical to the current files'); continue; }
@@ -175,9 +192,9 @@ export async function runProposalLoop(d: RunDeps): Promise<RunResult> {
         fail(`unknown tool ${call.name}`);
       }
     }
-    if (proposal) return { status: 'proposed', proposal, tokens };
+    if (proposal) return { status: 'proposed', proposal, tokens: meter.tokens };
     const content: Anthropic.ContentBlockParam[] = [...results];
-    if (tokens >= tokenCap * NUDGE_AT) {
+    if (meter.tokens >= tokenCap * NUDGE_AT) {
       content.push({ type: 'text', text: 'This job has nearly used its token budget. Call propose_change now with your best focused change, or stop.' });
     }
     messages.push({ role: 'user', content });

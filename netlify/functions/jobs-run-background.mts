@@ -9,7 +9,7 @@ import { getAgent } from './_lib/agents.ts';
 import { casUpdate, store, STORES } from './_lib/blobs.ts';
 import { makeClient } from './_lib/claude.ts';
 import { makeGitHub, type GitHub } from './_lib/github.ts';
-import { jobInvokeSecret, MAX_JOB_TOKENS, MIN_JOB_SECRET_LENGTH, runProposalLoop, type Job, type Proposal } from './_lib/jobs.ts';
+import { jobInvokeSecret, MAX_JOB_TOKENS, MIN_JOB_SECRET_LENGTH, ProposalLoopError, runProposalLoop, type Job, type Proposal } from './_lib/jobs.ts';
 
 const sha = (s: string) => createHash('sha256').update(s).digest();
 /** Timing-safe compare. A configured secret shorter than MIN_JOB_SECRET_LENGTH never matches (N4: fail closed). */
@@ -56,6 +56,10 @@ export function makeHandler(deps: { client?: (ctx?: string) => Anthropic; github
       return fail('github_unavailable', 'GitHub is not configured');
     }
 
+    // Cost trail: one `jobs_tokens <jobId> <count>` line per attempt, on success, failure AND throw (Argus note),
+    // so spend from a run that crashed midway is still visible. Ids and counts only.
+    let tokensLogged = false;
+    const logTokens = (n: number) => { if (!tokensLogged) { tokensLogged = true; console.log('jobs_tokens', job.id, n); } };
     try {
       const baseSha = await gh.headSha();
       await update({}, `Base commit ${baseSha.slice(0, 7)} on ${gh.branch}`);
@@ -73,7 +77,7 @@ export function makeHandler(deps: { client?: (ctx?: string) => Anthropic; github
         onProgress: async (msg) => { await update({}, msg); },
         deadline: Date.now() + (deps.budgetMs ?? 13 * 60_000),
       });
-      console.log('jobs_tokens', job.id, result.tokens); // cost trail: ids and counts only
+      logTokens(result.tokens);
       if (result.status === 'failed') {
         const text = {
           agent_declined: 'The agent declined this request', truncated: 'The reply was cut off', timeout: 'Ran out of time',
@@ -85,7 +89,9 @@ export function makeHandler(deps: { client?: (ctx?: string) => Anthropic; github
       await store(STORES.proposals).setJSON(`proposal/${result.proposal.id}`, result.proposal, { onlyIfNew: true });
       await update({ status: 'proposed', proposalId: result.proposal.id }, 'Proposal ready for review');
     } catch (err) {
-      console.error('jobs_run_failed', job.id, (err as { status?: number })?.status ?? (err as Error)?.name);
+      logTokens(err instanceof ProposalLoopError ? err.tokens : 0);
+      const cause = err instanceof ProposalLoopError ? err.cause : err;
+      console.error('jobs_run_failed', job.id, (cause as { status?: number })?.status ?? (cause as Error)?.name);
       return fail('job_failed', 'The job failed');
     }
     return new Response(null, { status: 202 });

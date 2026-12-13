@@ -9,7 +9,24 @@
 // - NEVER cached: console APIs (/api/agents|jobs|proposals), Supabase (other origin: not intercepted), non-GET.
 // - Updates: a new SW waits; the page shows "A new version is available" and posts SKIP_WAITING on Reload.
 // - Sign-out: the page posts CLEAR_USER_DATA, which deletes the recipe and image caches (shared-device privacy).
-const VERSION = 'v2-2026-12-12';
+//
+// CACHE-POISONING DEFENCE (security review F5). Cache Storage is shared by every script on the origin, so any
+// agent-writable page script can caches.open('shell-...').put(...) a fake /js/ui.js, /js/auth/*, /vendor/** or /css/**.
+// A cache-first SW would then serve it to the console and sign-in pages, which agents must not be able to alter.
+// A cache name cannot be made private from page scripts, and the SW has no secret to sign entries with, so we do
+// NOT rely on trusting cache contents. Chosen option (b):
+//   1. Privileged resources (/console*, /auth*, /js/console/*, /js/auth/* except client.js, /manifest.webmanifest)
+//      are NEVER served from Cache Storage, for any client: browser default network fetch. A failed navigation
+//      gets a script-free offline page built inside this file, not the cached offline.html.
+//   2. Every other same-origin static GET (this includes the shared deny-listed files /js/ui.js, /js/app-shell.js,
+//      /js/auth/client.js, /vendor/**, /css/**) is NETWORK-FIRST. The cache is only a fallback when the network fails.
+//   3. If the requesting client (clientId/resultingClientId, else request.referrer) is a /console or /auth page, or
+//      cannot be identified, the cache fallback is skipped too: network only.
+// Result: a planted copy can only ever reach a public recipe page while the device is offline, and public page
+// scripts are agent-writable anyway, so no new capability. Console and sign-in always get network bytes.
+// Trade-off: /auth/ screens are not available offline (they show the offline page); public recipe screens are.
+// Cache fallbacks read only the SW's own SHELL cache (never other caches). The bump below drops old caches.
+const VERSION = 'v3-2026-12-12-f5';
 const SHELL = `shell-${VERSION}`;
 const RECIPES = 'recipes-v1';
 const QUERIES = 'queries-v1';
@@ -50,19 +67,72 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
 
   if (url.origin !== self.location.origin) return; // Supabase and everything else: browser default, never cached
-  if (NEVER.test(url.pathname) || url.pathname.startsWith('/console')) return; // network only
+  if (NEVER.test(url.pathname)) return; // network only
 
   if (url.pathname === '/api/config') { event.respondWith(networkFirst(req, CONFIG)); return; }
   if (url.pathname === '/api/meals/lookup') { event.respondWith(staleWhileRevalidate(event, RECIPES)); return; }
   if (/^\/api\/meals\/(match|search|filter|categories|list)$/.test(url.pathname)) { event.respondWith(networkFirst(req, QUERIES)); return; }
   if (url.pathname.startsWith('/api/')) return;
 
-  if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(async () => (await caches.match(req, { ignoreSearch: true })) ?? caches.match('/offline.html')));
-    return;
+  // Static files and pages: see CACHE-POISONING DEFENCE at the top.
+  if (isPrivilegedPath(url.pathname)) {
+    if (req.mode === 'navigate') event.respondWith(fetch(req).catch(() => offlineStub()));
+    return; // subresources: browser default, network only
   }
-  event.respondWith(caches.match(req).then((hit) => hit ?? fetch(req)));
+  event.respondWith(staticNetworkFirst(event));
 });
+
+function pathForms(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch { /* keep raw */ }
+  return [pathname, decoded].map((p) => p.toLowerCase().replace(/\/{2,}/g, '/'));
+}
+
+// Console, sign-in pages and their scripts, and the install identity: never from Cache Storage.
+function isPrivilegedPath(pathname) {
+  return pathForms(pathname).some((p) =>
+    p.startsWith('/console') || p.startsWith('/auth') || p.startsWith('/js/console/') ||
+    (p.startsWith('/js/auth/') && p !== '/js/auth/client.js') || p === '/manifest.webmanifest');
+}
+
+// Is the page that made this request a /console or /auth page (or unknown)? Unknown counts as yes (fail closed).
+async function fromPrivilegedClient(event) {
+  let pageUrl = '';
+  const id = event.clientId || event.resultingClientId;
+  if (id) {
+    try { pageUrl = (await self.clients.get(id))?.url ?? ''; } catch { /* fall through to referrer */ }
+  }
+  if (!pageUrl) pageUrl = event.request.referrer || '';
+  if (!pageUrl) return true;
+  try {
+    const u = new URL(pageUrl);
+    if (u.origin !== self.location.origin) return true;
+    return isPrivilegedPath(u.pathname);
+  } catch { return true; }
+}
+
+async function staticNetworkFirst(event) {
+  const req = event.request;
+  try {
+    return await fetch(req);
+  } catch (err) {
+    if (await fromPrivilegedClient(event)) {
+      if (req.mode === 'navigate') return offlineStub();
+      throw err;
+    }
+    const hit = await caches.match(req, { cacheName: SHELL, ignoreSearch: req.mode === 'navigate' });
+    if (hit) return hit;
+    if (req.mode === 'navigate') return (await caches.match('/offline.html', { cacheName: SHELL })) ?? offlineStub();
+    throw err;
+  }
+}
+
+// Fixed, script-free page used when a privileged navigation fails (never read from Cache Storage).
+function offlineStub() {
+  const html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<title>You're offline</title><main><h1>You're offline</h1><p>This page needs a connection. Reconnect and try again.</p><p><a href=\"/\">Back to the home page</a></p></main></html>";
+  return new Response(html, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
 
 async function trim(cacheName) {
   const max = LIMITS[cacheName];

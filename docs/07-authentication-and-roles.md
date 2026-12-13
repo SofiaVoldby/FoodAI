@@ -109,7 +109,7 @@ Source notes:
 9. **R9. State-changing console requests also pass the Origin / `Sec-Fetch-Site` / `X-Requested-With` guard** (defence in depth; see `knowledge/security-expert/examples/02-csrf-origin-guard.mjs`).
 10. **R10. Tokens are never logged, stored in Blobs or echoed.** Log the user id (UUID), not the email or the token. Errors are generic codes.
 11. **R11. The browser is UX only.** Hiding the Agents page from non-admins is cosmetic. The functions are the gate.
-12. **R12. Agents can't touch auth.** The deny list covers `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**` and `public/vendor/**`, plus the existing entries (§7.11.2).
+12. **R12. Agents can't touch auth.** The deny list covers `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**` and `public/vendor/**`, plus any `.js`/`.mjs`/`.cjs` file directly in `public/` (a root-scope service worker could take over the auth pages) and the existing entries (§7.11.2).
 13. **R13. Humans with MFA guard the keys.** The lead's Supabase, GitHub and Google accounts use MFA. Requiring MFA (`aal2`) for super_admin in the app is a follow-up ⚠️ (§7.13 F13).
 
 ---
@@ -438,7 +438,7 @@ Nothing here needs a secret key, a function, an Edge Function or an RPC. None ex
 | E12 | Sign up with the lead's email before the lead does (pre-hijacking) | Confirm email is on, so the attacker can't confirm. Step 2 checks the email is confirmed and belongs to the lead before promoting |
 | E13 | Take over the lead's app account (reset email, brute force, Google account) | Exact redirect URLs (T6), Supabase rate limits, a strong unique password, MFA on the Google/email account. App-level `aal2` is a follow-up ⚠️ (F13) |
 | E14 | Take over the lead's Supabase dashboard account | MFA ([security checklist](https://supabase.com/docs/guides/security/production-checklist): *"Protect your Supabase account with multi-factor authentication (MFA)"*). If you sign in with GitHub, enable GitHub 2FA |
-| E15 | **The console itself:** an agent proposes a migration that promotes someone, an edit to `_lib/auth.ts`, an edit to the sign-in UI or the vendored library | Server deny list: `supabase/**`, `netlify/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`, checked in `propose_change` **and** at approve. Migrations are never auto-applied (keep Supabase's GitHub "Deploy to production" integration **off**, §7.9.1) |
+| E15 | **The console itself:** an agent proposes a migration that promotes someone, an edit to `_lib/auth.ts`, an edit to the sign-in UI or the vendored library | Server deny list: `supabase/**`, `netlify/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`, `public/*.{js,mjs,cjs}` (no root-scope service worker), checked in `propose_change` **and** at approve. Migrations are never auto-applied (keep Supabase's GitHub "Deploy to production" integration **off**, §7.9.1) |
 | E16 | The agent persuades the admin in chat to run SQL | Rule: role SQL comes only from §7.8.1 of this doc. Treat any SQL from an agent as untrusted |
 | E17 | A same-origin script running in the admin's browser calls approve | Not self-promotion, but it acts **as** the admin. See T5 and F5. Approve still re-checks the allow/deny list, so it can't reach denied paths |
 | E18 | Anonymous sign-in to get an `authenticated` token | Anonymous sign-ins are off. The server rejects `is_anonymous` (R6) |
@@ -584,6 +584,7 @@ Quotes from [api-keys](https://supabase.com/docs/guides/getting-started/api-keys
 | `package.json`, `package-lock.json`, `scripts/**`, `.github/**` | Build-time code can read secrets |
 | `**/.env*` | Secrets |
 | `public/sw.js` | Can intercept every request |
+| `public/*.js`, `public/*.mjs`, `public/*.cjs` (directly in `public/`) | A root-level script could be registered as a second service worker for scope `/`, replacing `/sw.js` for the auth and console pages (Argus, B1 follow-up, 2026-12-12) |
 | **`supabase/**`** (D7) | Migrations, RLS, triggers, role guard |
 | **`public/auth/**`, `public/js/auth/**`** (D7) | Sign-in, sign-up, reset and callback pages and logic |
 | **`public/console/**`, `public/js/console/**`** (D7) | The UI that approvals happen through |

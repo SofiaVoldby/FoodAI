@@ -11,7 +11,7 @@ import { makeHandler as proposalsFactory } from '../../netlify/functions/proposa
 import { setStoreFactory, memoryStore } from '../../netlify/functions/_lib/blobs.ts';
 import { makeGitHub, repoConfig } from '../../netlify/functions/_lib/github.ts';
 import { anthropicBaseURL } from '../../netlify/functions/_lib/claude.ts';
-import { runProposalLoop, usageTokens, jobInvokeSecret, MAX_JOB_TOKENS, MAX_TURN_OUTPUT_TOKENS } from '../../netlify/functions/_lib/jobs.ts';
+import { runProposalLoop, usageTokens, jobInvokeSecret, ProposalLoopError, MAX_JOB_TOKENS, MAX_TURN_OUTPUT_TOKENS } from '../../netlify/functions/_lib/jobs.ts';
 import { getAgent } from '../../netlify/functions/_lib/agents.ts';
 import { startMockSupabase } from '../helpers/mock-supabase.mjs';
 import { startMockAnthropic } from '../helpers/mock-anthropic.mjs';
@@ -449,6 +449,29 @@ describe('S1 job cost caps (read bytes, tokens, per-turn output)', () => {
     expect(results[1]).toMatchObject({ tool_use_id: 'r2', is_error: true, content: expect.stringMatching(/read limit/) });
     expect(progress).toEqual(['Read public/js/home.js', 'Drafted a change to 1 file']);
     expect(res.status).toBe('proposed');
+  });
+  it('a loop that throws midway still reports the tokens it spent (ProposalLoopError)', async () => {
+    ai.setScript([readTurn('t1', undefined, { input_tokens: 1_000, output_tokens: 200 }), { status: 500 }]);
+    const err = await run().catch((e) => e);
+    expect(err).toBeInstanceOf(ProposalLoopError);
+    expect(err.tokens).toBe(1_200);
+    expect(err.cause).toBeInstanceOf(Anthropic.APIError);
+  });
+  it('jobs-run logs jobs_tokens in the catch path too, once, with ids and counts only', async () => {
+    ai.setScript([readTurn('t1', undefined, { input_tokens: 3_000, output_tokens: 100 }), { status: 500 }]);
+    const logs: unknown[][] = [];
+    const errs: unknown[][] = [];
+    const [origLog, origErr] = [console.log, console.error];
+    console.log = (...a: unknown[]) => { logs.push(a); };
+    console.error = (...a: unknown[]) => { errs.push(a); };
+    let jobId = '';
+    try {
+      ({ jobId } = await (await jobsCreate(r('/api/jobs', { method: 'POST', body: { agent: 'frontend-engineer', prompt: 'x' } }), ctx())).json());
+    } finally { [console.log, console.error] = [origLog, origErr]; }
+    expect((await (await jobsStatus(r(`/api/jobs/${jobId}`), ctx({ id: jobId }))).json()).error).toBe('job_failed');
+    expect(logs.filter((a) => a[0] === 'jobs_tokens')).toEqual([['jobs_tokens', jobId, 3_100]]);
+    expect(errs.find((a) => a[0] === 'jobs_run_failed')).toEqual(['jobs_run_failed', jobId, 500]); // the cause's status, not the wrapper
+    expect(JSON.stringify([logs, errs])).not.toMatch(/internal details/);
   });
   it('the background job records token_budget as a clear job error', async () => {
     const usage = { input_tokens: 200_000, output_tokens: 1_000 };

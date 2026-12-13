@@ -109,7 +109,10 @@ assert.deepEqual(validate(propS, { ...prop, files: [{ ...prop.files[0], path: 'p
 for (const p of ['public/js/ui.js', 'public/js/app-shell.js', 'public/js/matching.js', 'public/css/app.css', 'public/manifest.webmanifest', 'public/_headers', 'public/_redirects', 'tests/helpers/env.mjs']) {
   assert.ok(validate(propS, { ...prop, files: [{ ...prop.files[0], path: p }] }).length > 0, `${p} is deny-listed (shared UI, styles, manifest, routing, test helpers)`);
 }
-for (const p of ['public/js/ui-helpers.js', 'public/cssx/a.css', 'tests/unit/x.test.ts', 'public/manifest.json']) {
+for (const p of ['public/evil-sw.js', 'public/x.mjs', 'public/x.cjs']) {
+  assert.ok(validate(propS, { ...prop, files: [{ ...prop.files[0], path: p }] }).length > 0, `${p} is deny-listed (a root-level script could be a service worker for scope /)`);
+}
+for (const p of ['public/js/new.js', 'public/js/ui-helpers.js', 'public/cssx/a.css', 'tests/unit/x.test.ts', 'public/manifest.json']) {
   assert.deepEqual(validate(propS, { ...prop, files: [{ ...prop.files[0], path: p }] }), [], `${p} stays writable (exact names, not prefixes)`);
 }
 assert.ok(validate(propS, { ...prop, files: Array(11).fill(prop.files[0]) }).length > 0, 'at most 10 files per proposal');

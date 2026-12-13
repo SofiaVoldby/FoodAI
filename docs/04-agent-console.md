@@ -230,6 +230,8 @@ const WRITE_ALLOW = ["public/**", "src/**", "docs/**", "tests/**"];        // gl
 const WRITE_DENY  = [".claude/**", "netlify/**", "netlify.toml", "package.json",
                      "package-lock.json", "scripts/**", ".github/**", "**/.env*",
                      "public/sw.js",    // SW changes are high-impact: human-only edits
+                     "public/*.{js,mjs,cjs}", // any script directly in public/ could be registered as a
+                                              // service worker for scope "/" (Argus, B1 follow-up)
                      // D7: auth, roles and the console UI are human-only
                      "supabase/**",                            // SQL migrations, RLS, role guard
                      "public/auth/**", "public/js/auth/**",    // sign-in/up, reset, callback
@@ -255,6 +257,8 @@ Path validation, in this order:
 **Why `netlify/**`, `package.json`, `scripts/**` and `.github/**` are denied:** code in those paths runs at build time or on the server, where it can read secrets (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`). An agent edit there could leak them in the next deploy. `.claude/**` is denied so an agent can't rewrite its own instructions.
 
 **Why the D7 additions are denied:** agents must not be able to change who can sign in, how roles are stored, the console UI that approvals go through, or the auth library itself. `netlify/**` already covers `_lib/auth.ts`.
+
+**Why root-level scripts are denied:** a service worker's maximum scope is the directory of its script. A new `public/x.js` could be registered with scope `/`, replace `/sw.js` and answer every request for the auth and console pages and their deny-listed scripts. Scripts in subfolders (`public/js/new.js`) can only claim their own folder unless a `Service-Worker-Allowed` header widens it, and headers live in the deny-listed `_headers` and `netlify.toml` ([MDN: ServiceWorkerContainer.register()](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register)).
 
 ⚠️ **Open (doc 07 §7.13):** F4: `public/_redirects` and `public/_headers` fall under `public/**`. F5: other same-origin JS can still read the admin's session. Both need a decision before launch. Deny-list changes need security-expert and agent-console-engineer sign-off.
 

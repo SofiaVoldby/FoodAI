@@ -11,7 +11,7 @@ Leaked secrets (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`; a Supabase secret key must 
 - WRITE_ALLOW: `public/**`, `src/**`, `docs/**`, `tests/**`
 - WRITE_DENY (deny wins; **every pattern is matched case-insensitively**, so `public/Console/x.js` is denied too):
   - `.claude/**`, `netlify/**`, `netlify.toml`, `package.json`, `package-lock.json`, `scripts/**`, `.github/**`, `**/.env*`;
-  - `public/sw.js`, `public/manifest.webmanifest`, `**/_headers`, `**/_redirects` (Netlify reads the last two from the publish dir: routing and CSP), `public/js/matching.js` (generated copy of the server's matching module);
+  - `public/sw.js`, any `.js`/`.mjs`/`.cjs` file directly in `public/` (root-scope service worker), `public/manifest.webmanifest`, `**/_headers`, `**/_redirects` (Netlify reads the last two from the publish dir: routing and CSP), `public/js/matching.js` (generated copy of the server's matching module);
   - D7: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` (agents can't change login, the console UI they are approved through, the auth library or role SQL);
   - shared UI the auth and console pages load: `public/js/ui.js`, `public/js/app-shell.js`, `public/css/**`;
   - run automatically in CI and locally, next to env vars: `tests/helpers/**`, `vitest.config.*`.

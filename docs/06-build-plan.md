@@ -142,7 +142,7 @@ Phases 2 and 4 both depend only on phase 1, so they can run at the same time if 
 |---|---|---|---|
 | 4.1 | `scripts/build-agents-manifest.mjs` (reads `personality:`, D6) and the decision on agent knowledge in console prompts (open item 4) | Rowan + Otto | Vera |
 | 4.2 | `agents.mts`, `agent-chat.mts` (streaming, rate-limit rule 2 `agent-chat` 10 / 60 s), `jobs-create.mts`, `jobs-run.mts` (background, `x-job-secret`), `jobs-status.mts`, `proposals.mts`. Each: `404` outside production → `requireRole('super_admin')` → `Origin`/`Sec-Fetch-Site` on POSTs → per-user and daily Blobs caps. Records store `userId` / `decidedBy` | Rowan | Argus |
-| 4.3 | `_lib/allowlist.ts` with the extended deny list: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` (plus the existing entries) | Rowan | Argus |
+| 4.3 | `_lib/allowlist.ts` with the extended deny list: `supabase/**`, `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**`, `public/*.{js,mjs,cjs}` (no new root-scope service worker) (plus the existing entries), all case-insensitive | Rowan | Argus |
 | 4.4 | `_lib/github.ts` atomic commit flow (doc 04 §4.5.3), against a **sandbox repo** for tests | Rowan | Argus |
 | 4.5 | Console screens `public/console/index.html` (shown only when the profile role is `super_admin`; UX only) and `public/js/console/**` logic | Milo (screens), Rowan (logic) | Wren, Sable / Argus |
 | 4.6 | Netlify: `JOB_INVOKE_SECRET`, `ANTHROPIC_API_KEY`, `GITHUB_TOKEN` in production context only; Blobs stores `agent-jobs`, `proposals`, `usage` | Lead (by Nell's list) | Argus |

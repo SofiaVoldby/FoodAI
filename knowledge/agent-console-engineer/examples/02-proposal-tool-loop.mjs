@@ -17,7 +17,8 @@ const WRITE_DENY = [/^\.claude\//i, /^netlify\//i, /^netlify\.toml$/i, /^package
   /^supabase\//i, /^public\/(auth|console|vendor)\//i, /^public\/js\/(auth|console)\//i, // D7: auth, console UI and vendored libs
   /(^|\/)_(headers|redirects)$/i, /^public\/js\/matching\.js$/i, /^public\/manifest\.webmanifest$/i, // routing/CSP, generated code, install identity
   /^public\/js\/(ui|app-shell)\.js$/i, /^public\/css\//i, // shared code and styles the auth and console pages load
-  /^tests\/helpers\//i, /^vitest\.config\./i]; // run automatically in CI
+  /^tests\/helpers\//i, /^vitest\.config\./i, // run automatically in CI
+  /^public\/[^/]+\.[cm]?js$/i]; // any script directly in public/ could be registered as a service worker for scope "/"
 const READ_ALLOW = [...WRITE_ALLOW, /^README\.md$/, /^netlify\.toml$/, /^package\.json$/];
 const READ_DENY = [/(^|\/)\.env/i];
 export function checkPath(p, mode) {
@@ -125,7 +126,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
                                  ['public/js/ui-helpers.js', 'write', true], ['tests/unit/search.test.mjs', 'write', true],
                                  // case variants are denied too
                                  ['public/Console/x.js', 'write', false], ['public/JS/auth/session.js', 'write', false], ['public/SW.js', 'write', false],
-                                 ['public/CSS/app.css', 'write', false], ['tests/Helpers/env.mjs', 'write', false], ['public/.ENV', 'write', false]])
+                                 ['public/CSS/app.css', 'write', false], ['tests/Helpers/env.mjs', 'write', false], ['public/.ENV', 'write', false],
+                                 // no new root-level script: it could become a service worker for scope "/" and replace /sw.js
+                                 ['public/evil-sw.js', 'write', false], ['public/x.MJS', 'write', false], ['public/x.cjs', 'write', false],
+                                 ['public/js/new.js', 'write', true], ['public/index.html', 'write', true]])
       assert.equal(checkPath(p, mode) === null, ok, `${mode} ${p}`);
     assert.ok(WRITE_DENY.every((re) => re.flags.includes('i')), 'every deny rule is case-insensitive');
     console.log('OK tool loop: deny-listed and traversal paths refused with is_error, diff computed server-side');

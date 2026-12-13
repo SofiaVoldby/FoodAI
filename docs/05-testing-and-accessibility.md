@@ -288,6 +288,7 @@ Run AP1–AP8 against a **sandbox repo** (separate fine-grained token) in CI, ne
 | `public/manifest.webmanifest` | ❌ deny (install identity: `id`, `start_url`, `scope`) |
 | `public/_headers`, `public/_redirects` (any `_headers` / `_redirects`) | ❌ deny (CSP and routing; generated at build) |
 | `public/js/matching.js` | ❌ deny (generated copy of the server's matching module) |
+| `public/boot.js`, `public/x.mjs`, `public/x.cjs` (any `public/*.js`, `public/*.mjs`, `public/*.cjs`, root level only) | ❌ deny: a root-level script could be registered as a service worker with scope `/` and replace `public/sw.js` (also denied). `public/js/home.js` stays allowed |
 | `tests/unit/x.test.mjs`, `tests/e2e/x.test.mjs` | ✅ allowed (only `tests/helpers/**` is denied under `tests/`) |
 | `PUBLIC/Console/index.html`, `public/Console/x.js`, `public/JS/Auth/x.js` | ❌ deny: **matching is case-insensitive** on every deny entry, so a case change cannot slip past on a case-insensitive checkout or host. Test each deny row above also in upper and mixed case |
 | `public/x.js` with NUL byte / 101 KB / binary | ❌ |

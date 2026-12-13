@@ -63,7 +63,7 @@ The project is built by 13 expert subagents in `.claude/agents/`. Each agent pre
 - **The Agent Console can't edit these paths** (server-enforced deny list, matched case-insensitively):
   - `.claude/**`, `netlify/**`, `netlify.toml`;
   - `package*.json`, `scripts/**`, `.github/**`, `tests/helpers/**`, `vitest.config.*`;
-  - `**/.env*`, `public/sw.js`, `public/manifest.webmanifest`, `public/_headers`, `public/_redirects`, `public/js/matching.js`;
+  - `**/.env*`, `public/sw.js` and any other `public/*.{js,mjs,cjs}` (a root-level script could become a service worker for scope `/`), `public/manifest.webmanifest`, `public/_headers`, `public/_redirects`, `public/js/matching.js`;
   - `supabase/**` (SQL migrations), `public/auth/**`, `public/js/auth/**`, `public/console/**`, `public/js/console/**`, `public/vendor/**` (login, the console UI agents are approved through, and the auth library);
   - `public/js/ui.js`, `public/js/app-shell.js`, `public/css/**` (shared code and styles the login and console pages load).
 
