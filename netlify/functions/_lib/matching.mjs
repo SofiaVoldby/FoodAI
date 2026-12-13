@@ -16,12 +16,13 @@ export const STAPLE_WEIGHT = 0.25; // salt, pepper, water, oil count a quarter o
 export const PROBABLY_CREDIT = 0.75; // a fuzzy ("probably have") match earns 75 % of the credit of an exact one
 
 const SINGULAR = [[/ies$/, 'y'], [/(ch|sh|ss|x)es$/, '$1'], [/oes$/, 'o'], [/ves$/, 'f'], [/([^s])s$/, '$1']];
-const NO_SINGULAR = new Set(['asparagus', 'couscous', 'hummus', 'molasses', 'swiss', 'grass', 'harissa', 'bass', 'brussels', 'lemongrass', 'peas']);
+// "-ves" nouns that don't end in "-f": the naive rule would turn "cloves" into "clof" and "chives" into "chif".
+const NO_SINGULAR = new Set(['asparagus', 'couscous', 'hummus', 'molasses', 'swiss', 'grass', 'harissa', 'bass', 'brussels', 'lemongrass', 'peas', 'cloves', 'chives']);
 
 // Common spellings and names for the same thing (left: what people type or recipes say, right: canonical form).
 export const SYNONYMS = new Map([
   ['corn starch', 'cornstarch'], ['corn flour', 'cornstarch'], ['cornflour', 'cornstarch'],
-  ['minced garlic', 'garlic'], ['garlic clove', 'garlic'], ['clove garlic', 'garlic'],
+  ['minced garlic', 'garlic'], ['garlic clove', 'garlic'], ['garlic cloves', 'garlic'], ['clove garlic', 'garlic'],
   ['ground ginger', 'ginger'], ['fresh ginger', 'ginger'], ['ginger root', 'ginger'],
   ['spring onion', 'scallion'], ['green onion', 'scallion'],
   ['coriander leaf', 'cilantro'], ['fresh coriander', 'cilantro'],
@@ -35,6 +36,7 @@ export const SYNONYMS = new Map([
   ['extra virgin olive oil', 'olive oil'], ['sea salt', 'salt'], ['kosher salt', 'salt'], ['table salt', 'salt'],
   ['black pepper', 'pepper'], ['ground black pepper', 'pepper'], ['white pepper', 'pepper'],
   ['cold water', 'water'], ['warm water', 'water'], ['boiling water', 'water'],
+  ['cloves', 'clove'], ['chives', 'chive'],
 ]);
 
 // Pantry staples: weighted lower, and treated as "have" when the user ticks "Assume I have the basics".
@@ -50,11 +52,15 @@ export const SEASONINGS = new Set([
   'parsley', 'peppercorn', 'ras el hanout', 'rosemary', 'saffron', 'sage', 'star anise', 'sumac', 'tarragon', 'thyme',
   'turmeric', 'vanilla', 'vanilla extract', 'za atar', 'zaatar', 'cajun', 'cajun seasoning', 'jerk seasoning',
   'smoked paprika', 'msg', 'stock cube', 'bouillon cube', 'soy sauce', 'fish sauce', 'worcestershire sauce',
+  'seasoning', 'chives', 'cloves', 'basil leaf', 'cilantro leaf', 'tarragon leaf', 'red chilli flake',
+  'black peppercorn', 'szechuan peppercorn', 'sichuan peppercorn', 'sichuan pepper', 'green cardamom pod',
+  'black cardamom pod', 'juniper berry', 'allspice berry', 'garlic granule', 'pul biber', 'summer savoury',
+  'biryani masala', 'celery salt', 'onion salt',
 ]);
-// Descriptive words that don't change what the seasoning is ("ground cumin", "dried oregano", "fresh thyme").
-const SEASONING_PREFIX = /^(?:(?:ground|dried|fresh|smoked|sweet|hot|crushed|whole|chopped|freshly ground)\s+)+/;
-// Names ending in these are seasonings ("taco seasoning", "chipotle powder"), except a few bulk ingredients.
-const SEASONING_SUFFIX = /\s(?:seasoning|spice|powder|flake)$/;
+// Descriptive words that don't change what the seasoning is ("ground cumin", "dried oregano", "fresh thyme", "freshly chopped parsley").
+const SEASONING_PREFIX = /^(?:(?:ground|dried|fresh|freshly|smoked|sweet|hot|crushed|whole|chopped)\s+)+/;
+// Names ending in these are seasonings ("taco seasoning", "chipotle powder"). "flake" is not here: "coconut flakes" and "oat flakes" are bulk.
+const SEASONING_SUFFIX = /(?:\s(?:seasoning|spice|powder)|(?:^|\s)(?:soy sauce|fish sauce|worcestershire sauce|stock cube|bouillon cube))$/;
 const NOT_SEASONING = new Set(['baking powder', 'cocoa powder', 'cocoa', 'custard powder', 'milk powder', 'chili', 'chilli', 'red chilli', 'green chilli']);
 
 const singular = (w) => (NO_SINGULAR.has(w) || w.length <= 3 ? w : SINGULAR.reduce((acc, [re, rep]) => (acc === w ? w.replace(re, rep) : acc), w));
@@ -197,7 +203,6 @@ export function scoreMeal(meal, pantry, { assumeStaples = false } = {}) {
     const probably = have.filter((h) => h.how === 'probably');
     if (probably.length) reasons.push(`Probably have: ${probably.map((h) => `${h.name} (you entered ${h.matchedBy})`).slice(0, 3).join(', ')}. Fuzzy matches count ${Math.round(PROBABLY_CREDIT * 100)} %.`);
     const seasoningMissing = missing.filter((m) => m.seasoning);
-    if (mainMissing && minorMissing) reasons.push(`${mainMissing} main ${mainMissing === 1 ? 'ingredient is' : 'ingredients are'} missing; missing main ingredients lower the score most.`);
     if (seasoningMissing.length) reasons.push(`Spices and seasonings like ${listNames(seasoningMissing, 3)} count less.`);
     if (stapleMissing.length) reasons.push(`Basics like ${listNames(stapleMissing, 3)} count less.`);
     if (have.some((h) => h.how === 'staple')) reasons.push('Salt, pepper, water and oil are assumed.');
@@ -220,16 +225,16 @@ export function scoreMeal(meal, pantry, { assumeStaples = false } = {}) {
   };
 }
 
-/** One line for under the score: "You have 6 of 9 ingredients · 3 missing (1 main, 2 seasonings or basics)". */
+/** One line for under the score: "You have 6 of 9 ingredients, 3 missing (1 main, 2 seasonings or basics)". */
 export function summaryLine(haveCount, missingCount, mainMissing, total) {
   if (!total) return 'No ingredients listed.';
   const have = `You have ${haveCount} of ${total} ${total === 1 ? 'ingredient' : 'ingredients'}`;
-  if (!missingCount) return `${have} · nothing missing`;
+  if (!missingCount) return `${have}, nothing missing`;
   const minor = missingCount - mainMissing;
   const split = mainMissing && minor ? ` (${mainMissing} main, ${minor} ${minor === 1 ? 'seasoning or basic' : 'seasonings or basics'})`
     : mainMissing ? (missingCount === 1 ? ' (a main ingredient)' : ' (all main ingredients)')
       : (missingCount === 1 ? ' (a seasoning or basic)' : ' (only seasonings or basics)');
-  return `${have} · ${missingCount} missing${split}`;
+  return `${have}, ${missingCount} missing${split}`;
 }
 
 /** Highest score first, then fewest missing main ingredients, then title. */

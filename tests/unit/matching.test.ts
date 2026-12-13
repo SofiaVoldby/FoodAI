@@ -55,7 +55,7 @@ describe('scoreMeal', () => {
     // weights: soy sauce + ground ginger are seasonings (0.4), water a staple (0.25), the other 6 main (1).
     // earned: soy sauce 0.4 + brown sugar 1 + minced garlic 1 + chicken breasts 0.75 (probably) = 3.15 of 7.05 → 45
     expect(s.score).toBe(45);
-    expect(s.summary).toBe('You have 4 of 9 ingredients · 5 missing (3 main, 2 seasonings or basics)');
+    expect(s.summary).toBe('You have 4 of 9 ingredients, 5 missing (3 main, 2 seasonings or basics)');
     expect(s.missingCount).toBe(5);
     expect(s.mainMissing).toBe(3);
     expect(s.reasons[0]).toBe('You have 4 of 9 ingredients.');
@@ -117,6 +117,7 @@ describe('main ingredients weigh more than spices and seasonings', () => {
     expect(ingredientKind('ground beef')).toBe('main');
     expect(ingredientKind('baking powder')).toBe('main');
     expect(ingredientKind('salt')).toBe('staple');
+    for (const n of ['Dark Soy Sauce', 'Thai Fish Sauce', 'Beef Stock Cubes', 'Chicken Stock Cube', 'Bouillon Cubes']) expect(ingredientKind(n)).toBe('seasoning');
   });
   it('missing a main ingredient lowers the score more than missing a spice', () => {
     const missingMain = scoreMeal(dish, ['rice', 'onion', 'ground cumin', 'paprika', 'salt']); // no chicken
@@ -131,9 +132,38 @@ describe('main ingredients weigh more than spices and seasonings', () => {
     expect(rank([a, b]).map((r: any) => r.title)).toEqual(['B', 'A']);
   });
   it('summary line says how many you have and how many are missing', () => {
-    expect(scoreMeal(dish, ['chicken', 'rice', 'onion', 'ground cumin', 'paprika', 'salt']).summary).toBe('You have 6 of 6 ingredients · nothing missing');
-    expect(scoreMeal(dish, ['rice', 'onion', 'ground cumin', 'paprika', 'salt']).summary).toBe('You have 5 of 6 ingredients · 1 missing (a main ingredient)');
-    expect(scoreMeal(dish, ['chicken', 'rice', 'onion', 'paprika']).summary).toBe('You have 4 of 6 ingredients · 2 missing (only seasonings or basics)');
+    expect(scoreMeal(dish, ['chicken', 'rice', 'onion', 'ground cumin', 'paprika', 'salt']).summary).toBe('You have 6 of 6 ingredients, nothing missing');
+    expect(scoreMeal(dish, ['rice', 'onion', 'ground cumin', 'paprika', 'salt']).summary).toBe('You have 5 of 6 ingredients, 1 missing (a main ingredient)');
+    expect(scoreMeal(dish, ['chicken', 'rice', 'onion', 'paprika']).summary).toBe('You have 4 of 6 ingredients, 2 missing (only seasonings or basics)');
     expect(summaryLine(0, 0, 0, 0)).toBe('No ingredients listed.');
+  });
+});
+
+describe('ingredient classification on real TheMealDB ingredient names (tests/fixtures/mealdb/list-i.json)', () => {
+  it('bulk items with a seasoning-looking word stay main', () => {
+    for (const name of ['Coconut Flakes', 'Oat flakes', 'Cocoa Powder', 'Baking Powder', 'Custard Powder', 'Coconut Milk', 'Cream Cheese', 'Chicken Breast', 'Chickpeas', 'Ground Beef', 'Rice', 'Potatoes']) {
+      expect(ingredientKind(name), name).toBe('main');
+    }
+  });
+  it('spices, herbs and seasonings missed before are seasoning', () => {
+    for (const name of ['Cloves', 'Ground Cloves', 'Chives', 'Fresh Chives', 'Basil Leaves', 'Cilantro Leaves', 'Tarragon Leaves',
+      'Freshly Chopped Parsley', 'Seasoning', 'Whole black peppercorns', 'Szechuan Peppercorns', 'Green Cardamom Pods',
+      'Juniper Berries', 'Garlic Granules', 'Celery Salt', 'Red Chilli Flakes', 'Chilli Flakes', 'Dried Oregano']) {
+      expect(ingredientKind(name), name).toBe('seasoning');
+    }
+  });
+  it('"cloves" and "chives" are not singularised to "clof" / "chif"', () => {
+    expect(normalise('Cloves')).toBe('clove');
+    expect(normalise('Chives')).toBe('chive');
+    expect(normalise('Garlic Cloves')).toBe('garlic');
+    expect(match('clove', 'Cloves')).toBe('exact');
+    expect(match('chive', 'Chives')).toBe('exact');
+  });
+  it('staples and mains from the fixture keep their kind', () => {
+    expect(ingredientKind('Salt')).toBe('staple');
+    expect(ingredientKind('Black Pepper')).toBe('staple');
+    expect(ingredientKind('Water')).toBe('staple');
+    expect(ingredientKind('Garlic')).toBe('main');
+    expect(ingredientKind('Parmesan')).toBe('main');
   });
 });

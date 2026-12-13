@@ -7,7 +7,7 @@ import { el, icon, announce, focusHeading, plural } from './ui.js';
 import { createCombobox } from './combobox.js';
 import { getPantry, setPantry, addToPantry, removeFromPantry, getAssumeStaples, setAssumeStaples } from './pantry.js';
 import { listSaved } from './saved.js';
-import { scoreMeal, rank, MAX_FILTER_INGREDIENTS } from './matching.js';
+import { scoreMeal, rank, summaryLine, MAX_FILTER_INGREDIENTS } from './matching.js';
 
 const $ = (id) => document.getElementById(id);
 const FALLBACK_INGREDIENTS = ['Chicken', 'Chicken Breast', 'Beef', 'Pork', 'Salmon', 'Prawns', 'Eggs', 'Rice', 'Pasta', 'Potatoes', 'Onion', 'Garlic', 'Tomatoes', 'Carrots', 'Spinach', 'Mushrooms', 'Cheese', 'Milk', 'Butter', 'Flour', 'Lemon', 'Ginger', 'Soy Sauce', 'Honey', 'Chickpeas', 'Coconut Milk', 'Bell Pepper', 'Broccoli', 'Avocado', 'Lime'];
@@ -127,7 +127,7 @@ function recipeCard(r) {
     el('div', { class: 'body' },
       el('h3', {}, el('a', { href: `/recipe/?id=${encodeURIComponent(r.id)}` }, r.title)),
       meta ? el('p', { class: 'meta', text: meta }) : null,
-      hasScore ? el('p', { class: 'meta score-summary', text: r.summary }) : null,
+      hasScore ? el('p', { class: 'meta score-summary', text: r.summary ?? summaryLine(r.have.length, r.missing.length, r.missing.filter((m) => !m.staple && !m.seasoning).length, r.have.length + r.missing.length) }) : null,
       hasScore ? el('ul', { class: 'reasons' }, ...r.reasons.filter((t) => !t.startsWith('You have ')).slice(0, 2).map((t) => el('li', { text: t }))) : el('p', { class: 'meta', text: 'Open it to see which ingredients you have.' }),
       hasScore && r.have.length ? el('p', { class: 'ing-line' }, el('span', { class: 'badge badge-have' }, 'Have'), ' ', names(r.have)) : null,
       hasScore && realMissing.length ? el('p', { class: 'ing-line' }, el('span', { class: 'badge badge-missing' }, 'Missing'), ' ', names(realMissing)) : null,
