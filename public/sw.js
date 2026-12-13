@@ -20,19 +20,19 @@
 //      gets a script-free offline page built inside this file, not the cached offline.html.
 //   2. Every other same-origin static GET (this includes the shared deny-listed files /js/ui.js, /js/app-shell.js,
 //      /js/auth/client.js, /vendor/**, /css/**) is NETWORK-FIRST. The cache is only a fallback when the network fails.
-//   3. For subresources: if the requesting page (clientId, else request.referrer) is a /console or /auth page, or
+//   3. For subresources: if the requesting page (looked up by clientId; no referrer fallback) is a /console or /auth page, or
 //      cannot be identified, the cache fallback is skipped too: network only. Navigations are judged by their target
 //      URL alone (rule 1), never by a client lookup.
 // Result: a planted copy can only ever reach a public recipe page while the device is offline, and public page
 // scripts are agent-writable anyway, so no new capability. Console and sign-in always get network bytes.
 // Trade-off: /auth/ screens are not available offline (they show the offline page); public recipe screens are.
 // Cache fallbacks read only the SW's own SHELL cache (never other caches). The bump below drops old caches.
-const VERSION = 'v3-2026-12-12-f5';
+const VERSION = 'v4-2026-12-13-f5';
 const SHELL = `shell-${VERSION}`;
 const RECIPES = 'recipes-v1';
 const QUERIES = 'queries-v1';
 const IMAGES = 'images-v1';
-const CONFIG = 'config-v1';
+const CONFIG = `config-${VERSION}`; // versioned like SHELL: a bump drops any planted entries
 const KEEP = [SHELL, RECIPES, QUERIES, CONFIG]; // IMAGES is no longer used: activate deletes old image caches
 const LIMITS = { [RECIPES]: 60, [QUERIES]: 30 };
 const SHELL_FILES = [
@@ -70,7 +70,12 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return; // Supabase and everything else: browser default, never cached
   if (NEVER.test(url.pathname)) return; // network only
 
-  if (url.pathname === '/api/config') { event.respondWith(networkFirst(req, CONFIG)); return; }
+  if (url.pathname === '/api/config') {
+    // Console/sign-in pages (or an unidentifiable client) get the network only; others fall back to the last config.
+    event.respondWith(fromPrivilegedClient(event).then((priv) =>
+      (priv ? fetch(req).catch(() => offlineJson()) : networkFirst(req, CONFIG))));
+    return;
+  }
   if (url.pathname === '/api/meals/lookup') { event.respondWith(staleWhileRevalidate(event, RECIPES)); return; }
   if (/^\/api\/meals\/(match|search|filter|categories|list)$/.test(url.pathname)) { event.respondWith(networkFirst(req, QUERIES)); return; }
   if (url.pathname.startsWith('/api/')) return;
@@ -84,8 +89,13 @@ self.addEventListener('fetch', (event) => {
 });
 
 function pathForms(pathname) {
-  let decoded = pathname;
-  try { decoded = decodeURIComponent(pathname); } catch { /* keep raw */ }
+  // Decode only well-formed %XX runs, so a malformed sequence elsewhere in the path can't skip the decoded check.
+  // If a run isn't valid UTF-8, decode its ASCII bytes one by one and leave the rest raw.
+  const decoded = pathname.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    try { return decodeURIComponent(run); } catch {
+      return run.replace(/%([0-9a-f]{2})/gi, (m, h) => (parseInt(h, 16) < 0x80 ? String.fromCharCode(parseInt(h, 16)) : m));
+    }
+  });
   return [pathname, decoded].map((p) => p.toLowerCase().replace(/\/{2,}/g, '/'));
 }
 
@@ -101,9 +111,9 @@ async function fromPrivilegedClient(event) {
   let pageUrl = '';
   const id = event.clientId;
   if (id) {
-    try { pageUrl = (await self.clients.get(id))?.url ?? ''; } catch { /* fall through to referrer */ }
+    try { pageUrl = (await self.clients.get(id))?.url ?? ''; } catch { /* unknown client: fail closed below */ }
   }
-  if (!pageUrl) pageUrl = event.request.referrer || '';
+  // No referrer fallback: request.referrer is page-controllable (fetch's `referrer` option), so it can't vouch for a client.
   if (!pageUrl) return true;
   try {
     const u = new URL(pageUrl);
