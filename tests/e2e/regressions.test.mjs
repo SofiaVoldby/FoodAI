@@ -161,3 +161,27 @@ test('console proposal at 390 px: no literal "null", Approve inside the viewport
   await context.close();
   assert.deepEqual(soft, [], 'accessibility / dialog failures');
 });
+
+test('offline cold launch: a brand-new tab opens a viewed recipe (/recipe/?id=...) from the service worker caches', async () => {
+  const context = await phoneContext(stack.browser);
+  await routeImages(context);
+  const page = await context.newPage();
+  await signIn(page, USER, '/');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.goto(`${BASE}/recipe/?id=52772`);
+  await page.locator('#recipe-title').waitFor({ timeout: 15_000 });
+  await page.close();
+  await context.setOffline(true);
+  const fresh = await context.newPage(); // cold: no JS state, only what the service worker cached
+  await fresh.goto(`${BASE}/recipe/?id=52772`);
+  await fresh.locator('#recipe-title').waitFor({ timeout: 15_000 });
+  assert.match(await fresh.locator('#recipe-title').textContent(), /Teriyaki Chicken/);
+  await fresh.locator('#offline-banner').waitFor({ state: 'visible' });
+  assert.ok(await fresh.locator('ol.method li').count() >= 2, 'instructions available offline');
+  await noOverflow(fresh, 'offline recipe');
+  assert.deepEqual(context.problems, []);
+  await context.setOffline(false);
+  await context.close();
+});
