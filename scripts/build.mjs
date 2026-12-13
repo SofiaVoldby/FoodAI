@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync } from 'node:fs';
 
 const run = (script) => execFileSync(process.execPath, [new URL(script, import.meta.url).pathname], { stdio: 'inherit' });
+run('./check-env.mjs'); // fails a production build with a clear message if the Supabase settings are unusable
 run('./build-agents-manifest.mjs');
 run('./build-headers.mjs');
 copyFileSync(new URL('../netlify/functions/_lib/matching.mjs', import.meta.url), new URL('../public/js/matching.js', import.meta.url));

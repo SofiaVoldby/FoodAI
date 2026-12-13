@@ -102,6 +102,23 @@ npm run dev              # build + `netlify dev` on http://localhost:8888
 
 `URL`, `DEPLOY_PRIME_URL` and the deploy context are provided by Netlify. Secret values belong only in Netlify's environment variables. They are never committed, never sent to the browser, and never logged.
 
+## Troubleshooting: "Sign-in isn't set up yet"
+
+The home page shows this when `GET /api/config` answers **503 `config_missing`**. Before replying, the function checks the Supabase settings it received with its deploy:
+- `SUPABASE_URL` is a bare `https://` URL;
+- `SUPABASE_PUBLISHABLE_KEY` starts with `sb_publishable_`;
+- no Supabase secret or service-role variable exists.
+
+Netlify gives a deploy's functions the variables from the time it was built. Changing a variable affects only **new** deploys, and only if they succeed. If a newer build fails, Netlify keeps serving the last successful deploy, which may have been built before the variables existed.
+
+1. **Deploys** list: is the newest deploy *Published* or *Failed*? Open its log.
+   - Since this fix, `npm run build` starts with `check-env`. It prints the exact problem by variable name (never the value) and fails a production build.
+   - A healthy log shows `check-env: Supabase settings OK` and `_headers: CSP connect-src 'self' https://<project-ref>.supabase.co`.
+2. **Don't flag the two Supabase variables as "Contains secret values".** They are public by design: the publishable key is served by `/api/config`, and the URL goes into the CSP. Netlify secret scanning fails any build whose output contains a flagged value, and `public/_headers` must contain the Supabase origin. The flag can't be removed, so if one is flagged, delete the variable and create it again without the flag.
+3. **Values:** paste them bare, with no quotes or spaces. Use `https://<project-ref>.supabase.co` and the `sb_publishable_…` key, not the legacy `anon` JWT. Set the same value for all deploy contexts (the Free plan has no variable scopes, D4).
+4. **Variables that must not exist:** anything named `*SERVICE_ROLE*`, `*SUPABASE_SECRET*`, `*SB_SECRET*` or `*JWT_SECRET*`, or any value starting with `sb_secret_`. A Netlify-Supabase integration can create these. If one exists, the functions refuse to start (D9).
+5. Trigger a new deploy, then check that `https://sof-foodai.netlify.app/api/config` returns 200. Reload the app once so the service worker picks up the new deploy.
+
 ## Repository map
 
 ```
