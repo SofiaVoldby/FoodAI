@@ -83,6 +83,9 @@ test('phone: sign in, search by ingredients, see score + reasons + have/missing,
   assert.deepEqual([...scores].sort((a, b) => b - a), scores, 'sorted by score');
   const first = cards.first();
   assert.ok(await first.locator('.reasons li').count() >= 1, 'reasons shown');
+  const summaries = await page.locator('#results-body .score-summary').allTextContents();
+  assert.equal(summaries.length, n, 'every scored card has a summary line under the score');
+  for (const t of summaries) assert.match(t, /^You have \d+ of \d+ ingredients · (nothing missing|\d+ missing)/);
   assert.match(await first.locator('.badge-have').textContent(), /Have/);
   const lines = await page.locator('#results-body .ing-line').allTextContents();
   assert.ok(lines.some((t) => t.startsWith('Missing')), 'some card lists missing ingredients');

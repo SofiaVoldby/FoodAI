@@ -10,7 +10,9 @@
 export const MAX_PANTRY = 20; // ingredients used for scoring
 export const MAX_FILTER_INGREDIENTS = 5; // filter.php calls per search (free tier: one ingredient per call)
 export const MAX_LOOKUPS = 12; // lookup.php calls per search
-export const STAPLE_WEIGHT = 0.25; // salt, pepper, water, oil count a quarter of a normal ingredient
+export const MAIN_WEIGHT = 1; // a main ingredient (meat, fish, vegetables, pasta, dairy, …)
+export const SEASONING_WEIGHT = 0.4; // spices, dried herbs and seasonings: missing one lowers the score far less
+export const STAPLE_WEIGHT = 0.25; // salt, pepper, water, oil count a quarter of a main ingredient
 export const PROBABLY_CREDIT = 0.75; // a fuzzy ("probably have") match earns 75 % of the credit of an exact one
 
 const SINGULAR = [[/ies$/, 'y'], [/(ch|sh|ss|x)es$/, '$1'], [/oes$/, 'o'], [/ves$/, 'f'], [/([^s])s$/, '$1']];
@@ -38,16 +40,59 @@ export const SYNONYMS = new Map([
 // Pantry staples: weighted lower, and treated as "have" when the user ticks "Assume I have the basics".
 export const STAPLES = new Set(['salt', 'pepper', 'water', 'oil', 'olive oil', 'vegetable oil', 'sunflower oil', 'canola oil']);
 
+// Spices, herbs and seasonings (canonical, singular names after normalise()). Weighted SEASONING_WEIGHT.
+export const SEASONINGS = new Set([
+  'allspice', 'basil', 'bay leaf', 'caraway', 'caraway seed', 'cardamom', 'cayenne', 'cayenne pepper', 'chili powder',
+  'chilli powder', 'chili flake', 'chilli flake', 'red pepper flake', 'chive', 'cilantro', 'cinnamon', 'cinnamon stick',
+  'clove', 'coriander', 'coriander seed', 'cumin', 'cumin seed', 'curry powder', 'dill', 'fennel seed', 'fenugreek',
+  'five spice', 'chinese five spice', 'garam masala', 'garlic powder', 'herbes de provence', 'italian seasoning',
+  'marjoram', 'mint', 'mixed herb', 'mixed spice', 'mustard seed', 'nutmeg', 'onion powder', 'oregano', 'paprika',
+  'parsley', 'peppercorn', 'ras el hanout', 'rosemary', 'saffron', 'sage', 'star anise', 'sumac', 'tarragon', 'thyme',
+  'turmeric', 'vanilla', 'vanilla extract', 'za atar', 'zaatar', 'cajun', 'cajun seasoning', 'jerk seasoning',
+  'smoked paprika', 'msg', 'stock cube', 'bouillon cube', 'soy sauce', 'fish sauce', 'worcestershire sauce',
+]);
+// Descriptive words that don't change what the seasoning is ("ground cumin", "dried oregano", "fresh thyme").
+const SEASONING_PREFIX = /^(?:(?:ground|dried|fresh|smoked|sweet|hot|crushed|whole|chopped|freshly ground)\s+)+/;
+// Names ending in these are seasonings ("taco seasoning", "chipotle powder"), except a few bulk ingredients.
+const SEASONING_SUFFIX = /\s(?:seasoning|spice|powder|flake)$/;
+const NOT_SEASONING = new Set(['baking powder', 'cocoa powder', 'cocoa', 'custard powder', 'milk powder', 'chili', 'chilli', 'red chilli', 'green chilli']);
+
 const singular = (w) => (NO_SINGULAR.has(w) || w.length <= 3 ? w : SINGULAR.reduce((acc, [re, rep]) => (acc === w ? w.replace(re, rep) : acc), w));
 
 /** lowercase, "_" → space, strip punctuation (keep internal hyphens), collapse spaces, naive singular, synonyms. */
 export function normalise(s) {
-  let t = String(s ?? '').toLowerCase().replace(/_/g, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim();
-  t = t.split(' ').map(singular).join(' ');
+  const t = baseForm(s);
   return SYNONYMS.get(t) ?? t;
 }
 
+/** normalise() without the synonym step ("ground ginger" stays "ground ginger"). */
+function baseForm(s) {
+  const t = String(s ?? '').toLowerCase().replace(/_/g, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return t.split(' ').map(singular).join(' ');
+}
+
 export const isStaple = (ingredient) => STAPLES.has(normalise(ingredient));
+
+/** True for spices, herbs and seasonings (not staples, not main ingredients). */
+export function isSeasoning(ingredient) {
+  const n = normalise(ingredient);
+  if (!n || STAPLES.has(n)) return false;
+  // Check the name as written and after synonyms: "ground ginger" is a spice even though it merges with "ginger".
+  return [baseForm(ingredient), n].some((form) => {
+    if (NOT_SEASONING.has(form)) return false;
+    if (SEASONINGS.has(form) || SEASONING_SUFFIX.test(form)) return true;
+    const bare = form.replace(SEASONING_PREFIX, '');
+    return bare !== form && (SEASONINGS.has(bare) || SEASONING_SUFFIX.test(bare) || (bare === 'ginger' && /^(?:ground|dried) /.test(form)));
+  });
+}
+
+/** 'staple' | 'seasoning' | 'main': how much a missing ingredient costs. */
+export function ingredientKind(ingredient) {
+  if (isStaple(ingredient)) return 'staple';
+  return isSeasoning(ingredient) ? 'seasoning' : 'main';
+}
+
+const WEIGHTS = { main: MAIN_WEIGHT, seasoning: SEASONING_WEIGHT, staple: STAPLE_WEIGHT };
 
 /** 'exact' | 'probably' | null. Fuzzy = every word of one name appears in the other ("chicken" ⊂ "chicken breast"). */
 export function match(pantryItem, ingredient) {
@@ -103,7 +148,8 @@ const listNames = (items, max = 4) => {
 
 /**
  * Score a full meal record against the pantry. Score 0–100:
- *   weight w = STAPLE_WEIGHT for salt/pepper/water/oil, else 1
+ *   weight w = MAIN_WEIGHT (1) for main ingredients, SEASONING_WEIGHT (0.4) for spices, herbs and seasonings,
+ *              STAPLE_WEIGHT (0.25) for salt/pepper/water/oil, so a missing main ingredient costs the most
  *   credit c = 1 (have), PROBABLY_CREDIT (probably have), 1 (staple assumed), 0 (missing)
  *   score = round(100 × Σ(w × c) / Σ w)
  */
@@ -114,8 +160,10 @@ export function scoreMeal(meal, pantry, { assumeStaples = false } = {}) {
   let earned = 0;
   let possible = 0;
   for (const { name, measure } of list) {
-    const staple = isStaple(name);
-    const weight = staple ? STAPLE_WEIGHT : 1;
+    const kind = ingredientKind(name);
+    const staple = kind === 'staple';
+    const seasoning = kind === 'seasoning';
+    const weight = WEIGHTS[kind];
     possible += weight;
     let how = null;
     let matchedBy = null;
@@ -127,13 +175,15 @@ export function scoreMeal(meal, pantry, { assumeStaples = false } = {}) {
     if (!how && staple && assumeStaples) how = 'staple';
     if (how) {
       earned += weight * (how === 'probably' ? PROBABLY_CREDIT : 1);
-      have.push({ name, measure, how, matchedBy, staple });
+      have.push({ name, measure, how, matchedBy, staple, seasoning });
     } else {
-      missing.push({ name, measure, staple });
+      missing.push({ name, measure, staple, seasoning });
     }
   }
   const score = possible ? Math.round((100 * earned) / possible) : 0;
   const total = list.length;
+  const mainMissing = missing.filter((m) => !m.staple && !m.seasoning).length;
+  const minorMissing = missing.length - mainMissing;
   const reasons = [];
   if (total === 0) {
     reasons.push('This recipe lists no ingredients, so it can\'t be scored.');
@@ -146,6 +196,9 @@ export function scoreMeal(meal, pantry, { assumeStaples = false } = {}) {
     else reasons.push('Only pantry basics are missing.');
     const probably = have.filter((h) => h.how === 'probably');
     if (probably.length) reasons.push(`Probably have: ${probably.map((h) => `${h.name} (you entered ${h.matchedBy})`).slice(0, 3).join(', ')}. Fuzzy matches count ${Math.round(PROBABLY_CREDIT * 100)} %.`);
+    const seasoningMissing = missing.filter((m) => m.seasoning);
+    if (mainMissing && minorMissing) reasons.push(`${mainMissing} main ${mainMissing === 1 ? 'ingredient is' : 'ingredients are'} missing; missing main ingredients lower the score most.`);
+    if (seasoningMissing.length) reasons.push(`Spices and seasonings like ${listNames(seasoningMissing, 3)} count less.`);
     if (stapleMissing.length) reasons.push(`Basics like ${listNames(stapleMissing, 3)} count less.`);
     if (have.some((h) => h.how === 'staple')) reasons.push('Salt, pepper, water and oil are assumed.');
   }
@@ -157,16 +210,31 @@ export function scoreMeal(meal, pantry, { assumeStaples = false } = {}) {
     area: meal?.strArea ?? null,
     score,
     haveCount: have.length,
+    missingCount: missing.length,
+    mainMissing,
     total,
+    summary: summaryLine(have.length, missing.length, mainMissing, total),
     have,
     missing,
     reasons,
   };
 }
 
-/** Highest score first, then fewest missing non-staple ingredients, then title. */
+/** One line for under the score: "You have 6 of 9 ingredients · 3 missing (1 main, 2 seasonings or basics)". */
+export function summaryLine(haveCount, missingCount, mainMissing, total) {
+  if (!total) return 'No ingredients listed.';
+  const have = `You have ${haveCount} of ${total} ${total === 1 ? 'ingredient' : 'ingredients'}`;
+  if (!missingCount) return `${have} · nothing missing`;
+  const minor = missingCount - mainMissing;
+  const split = mainMissing && minor ? ` (${mainMissing} main, ${minor} ${minor === 1 ? 'seasoning or basic' : 'seasonings or basics'})`
+    : mainMissing ? (missingCount === 1 ? ' (a main ingredient)' : ' (all main ingredients)')
+      : (missingCount === 1 ? ' (a seasoning or basic)' : ' (only seasonings or basics)');
+  return `${have} · ${missingCount} missing${split}`;
+}
+
+/** Highest score first, then fewest missing main ingredients, then title. */
 export function rank(scored) {
-  const realMissing = (s) => s.missing.filter((m) => !m.staple).length;
+  const realMissing = (s) => s.missing.filter((m) => !m.staple && !m.seasoning).length;
   return [...scored].sort((x, y) => y.score - x.score || realMissing(x) - realMissing(y) || x.title.localeCompare(y.title));
 }
 

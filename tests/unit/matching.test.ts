@@ -1,7 +1,7 @@
 // U: matching (owner mealdb-api-expert). Fixtures recorded from TheMealDB with test key "1".
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { normalise, match, ingredients, steps, scoreMeal, rank, rankCandidates, cleanPantry, isStaple } from '../../netlify/functions/_lib/matching.mjs';
+import { normalise, match, ingredients, steps, scoreMeal, rank, rankCandidates, cleanPantry, isStaple, ingredientKind, summaryLine } from '../../netlify/functions/_lib/matching.mjs';
 
 const fx = (p: string) => JSON.parse(readFileSync(new URL(`../fixtures/mealdb/${p}`, import.meta.url), 'utf8'));
 const teriyaki = fx('lookup/52772.json').meals[0];
@@ -52,8 +52,12 @@ describe('scoreMeal', () => {
     expect(s.have.map((h: any) => h.name)).toEqual(expect.arrayContaining(['soy sauce', 'brown sugar', 'minced garlic', 'chicken breasts']));
     expect(s.have.find((h: any) => h.name === 'chicken breasts').how).toBe('probably');
     expect(s.missing.map((m: any) => m.name)).toContain('cornstarch');
-    // water is a staple (weight 0.25): 3 exact + 1 probably(0.75) = 3.75 of 8.25 → 45
+    // weights: soy sauce + ground ginger are seasonings (0.4), water a staple (0.25), the other 6 main (1).
+    // earned: soy sauce 0.4 + brown sugar 1 + minced garlic 1 + chicken breasts 0.75 (probably) = 3.15 of 7.05 → 45
     expect(s.score).toBe(45);
+    expect(s.summary).toBe('You have 4 of 9 ingredients · 5 missing (3 main, 2 seasonings or basics)');
+    expect(s.missingCount).toBe(5);
+    expect(s.mainMissing).toBe(3);
     expect(s.reasons[0]).toBe('You have 4 of 9 ingredients.');
     expect(s.reasons[1]).toMatch(/^Missing: /);
     expect(s.reasons.join(' ')).toMatch(/Probably have: chicken breasts \(you entered chicken\)/);
@@ -96,5 +100,40 @@ describe('browser copy', () => {
     const a = readFileSync(new URL('../../netlify/functions/_lib/matching.mjs', import.meta.url), 'utf8');
     const b = readFileSync(new URL('../../public/js/matching.js', import.meta.url), 'utf8');
     expect(b).toBe(a);
+  });
+});
+
+describe('main ingredients weigh more than spices and seasonings', () => {
+  const meal = (names: string[]) => Object.fromEntries([['idMeal', '1'], ['strMeal', 'Test'],
+    ...names.flatMap((n, i) => [[`strIngredient${i + 1}`, n], [`strMeasure${i + 1}`, '1']])]);
+  const dish = meal(['chicken', 'rice', 'onion', 'ground cumin', 'paprika', 'salt']);
+  it('classifies ingredients', () => {
+    expect(ingredientKind('chicken')).toBe('main');
+    expect(ingredientKind('Ground Cumin')).toBe('seasoning');
+    expect(ingredientKind('dried oregano')).toBe('seasoning');
+    expect(ingredientKind('taco seasoning')).toBe('seasoning');
+    expect(ingredientKind('ground ginger')).toBe('seasoning');
+    expect(ingredientKind('ginger')).toBe('main');
+    expect(ingredientKind('ground beef')).toBe('main');
+    expect(ingredientKind('baking powder')).toBe('main');
+    expect(ingredientKind('salt')).toBe('staple');
+  });
+  it('missing a main ingredient lowers the score more than missing a spice', () => {
+    const missingMain = scoreMeal(dish, ['rice', 'onion', 'ground cumin', 'paprika', 'salt']); // no chicken
+    const missingSpice = scoreMeal(dish, ['chicken', 'rice', 'onion', 'paprika', 'salt']); // no cumin
+    expect(missingSpice.score).toBeGreaterThan(missingMain.score);
+    expect(missingMain.score).toBe(Math.round((100 * (2 + 0.4 * 2 + 0.25)) / (3 + 0.8 + 0.25)));
+    expect(missingSpice.score).toBe(Math.round((100 * (3 + 0.4 + 0.25)) / (3 + 0.8 + 0.25)));
+  });
+  it('ranks the recipe missing only a spice above the one missing a main ingredient', () => {
+    const a = { ...scoreMeal(dish, ['rice', 'onion', 'ground cumin', 'paprika', 'salt']), title: 'A' };
+    const b = { ...scoreMeal(dish, ['chicken', 'rice', 'onion', 'paprika', 'salt']), title: 'B' };
+    expect(rank([a, b]).map((r: any) => r.title)).toEqual(['B', 'A']);
+  });
+  it('summary line says how many you have and how many are missing', () => {
+    expect(scoreMeal(dish, ['chicken', 'rice', 'onion', 'ground cumin', 'paprika', 'salt']).summary).toBe('You have 6 of 6 ingredients · nothing missing');
+    expect(scoreMeal(dish, ['rice', 'onion', 'ground cumin', 'paprika', 'salt']).summary).toBe('You have 5 of 6 ingredients · 1 missing (a main ingredient)');
+    expect(scoreMeal(dish, ['chicken', 'rice', 'onion', 'paprika']).summary).toBe('You have 4 of 6 ingredients · 2 missing (only seasonings or basics)');
+    expect(summaryLine(0, 0, 0, 0)).toBe('No ingredients listed.');
   });
 });

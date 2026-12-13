@@ -67,7 +67,8 @@ function render() {
           scoreRing(s.score),
           el('div', {},
             el('h2', { id: 'match-h', text: pantry.length ? 'Your match' : 'Add your ingredients' }),
-            pantry.length ? el('ul', {}, ...s.reasons.map((r) => el('li', { text: r })))
+            pantry.length ? el('p', { class: 'score-summary', text: s.summary }) : null,
+            pantry.length ? el('ul', {}, ...s.reasons.filter((r) => !r.startsWith('You have ')).map((r) => el('li', { text: r })))
               : el('p', { class: 'muted' }, 'Add what you have on the ', el('a', { href: '/' }, 'Cook'), ' page to see what you\'re missing.'),
             el('p', { class: 'small muted' }, el('a', { href: '/how-it-works/#score' }, 'How the score works'))))),
       el('div', {},

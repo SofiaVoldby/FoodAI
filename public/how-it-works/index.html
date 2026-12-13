@@ -73,12 +73,12 @@
         <p>Every recipe gets a score from 0 to 100: the share of the recipe's ingredients you have, weighted so that everyday staples matter less.</p>
         <p class="formula">score = 100 × Σ (weight × credit) ÷ Σ weight</p>
         <ul>
-          <li><strong>Weight:</strong> a normal ingredient counts 1. Staples (salt, pepper, water and cooking oils) count 0.25.</li>
+          <li><strong>Weight:</strong> a main ingredient (meat, fish, vegetables, pasta, dairy and so on) counts 1. Spices, herbs and seasonings (for example cumin, paprika, oregano, bay leaves or soy sauce) count 0.4. Staples (salt, pepper, water and cooking oils) count 0.25. So a missing main ingredient lowers the score much more than a missing spice.</li>
           <li><strong>Credit:</strong> 1 for an exact match, 0.75 for a "probably have" match (for example, you added <em>chicken</em> and the recipe wants <em>chicken thighs</em>), and 0 for missing.</li>
           <li><strong>Normalising:</strong> we ignore case and punctuation, turn plurals into singulars, and merge common synonyms (such as <em>scallions</em> and <em>spring onions</em>) before comparing.</li>
           <li><strong>Assume staples:</strong> if you tick "Assume I have salt, pepper, water and oil", those count as things you have.</li>
         </ul>
-        <p>Each card says why it scored the way it did, for example "You have 6 of 9 ingredients" or "Missing 2 key ingredients", and lists what you have and what you're missing. Ties are broken by fewer missing ingredients, then by name.</p>
+        <p>Under each score, a line says how many ingredients you have and how many are missing, for example "You have 6 of 9 ingredients · 3 missing (1 main, 2 seasonings or basics)". The card also says why it scored the way it did and lists what you have and what you're missing. Ties are broken by fewer missing ingredients, then by name.</p>
       </section>
 
       <section aria-labelledby="team-h" class="card">
